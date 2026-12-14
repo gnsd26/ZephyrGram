@@ -21,7 +21,7 @@ public partial class Main {
             var path=await Download(Media(body));Clipboard.SetImage((BitmapSource)Picture(await File.ReadAllBytesAsync(path)));
         }));
         if(opts.Details)Item("Сведения о сообщении",Details);
-        if(Active("copy_message_id"))Item("Копировать ID",()=>Clipboard.SetText(store.Invoke("copy_message_id",new{id=mid})));
+        if(c.SecretId==0&&Active("copy_message_id"))Item("Копировать ID",()=>Clipboard.SetText(store.Invoke("copy_message_id",new{id=mid})));
         if(journal.Any(j=>j.Chat==c.Id&&j.Message==mid))Item("История правок",()=>HistoryView(this,c.Id,mid));
         if(allow&&body.Kind()=="messageText"&&opts.Model!="")Item("Предложить ответ с ИИ",async()=>{
             if(MessageBox.Show(this,"Отправить текст этого сообщения на "+opts.Host+" для подготовки черновика?","ИИ",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
@@ -53,7 +53,8 @@ public partial class Main {
         if(body.Kind() is "messageVideo" or "messageVideoNote" or "messageAudio" or "messageVoiceNote" or "messageAnimation"){
             if(body.B("is_secret")||m["self_destruct_type"]!=null)return;
             var stack=(StackPanel)border.Child;
-            stack.Children.Add(Act("Воспроизвести",async()=>await Run(async()=>{
+            stack.Children.Add(Act(body.Kind()=="messageVoiceNote"?"Прослушать / остановить":"Воспроизвести",async()=>await Run(async()=>{
+                if(body.Kind()=="messageVoiceNote"){await PlayVoice(Media(body),c.Id,mid);return;}
                 var path=await Download(Media(body));
                 if(!NoViews)td.Fire("openMessageContent",new{chat_id=c.Id,message_id=mid});
                 Player(path,c.Title);
@@ -90,6 +91,15 @@ public partial class Main {
         if(!chats.TryGetValue(current,out var c))return;
         var menu=new ContextMenu{PlacementTarget=(Button)s};
         void Item(string label,Action action){var i=new MenuItem{Header=label};i.Click+=(_,_)=>action();menu.Items.Add(i);}
+        if(c.SecretId!=0){
+            Item("Безопасность и таймер",()=>SecretInfo(null,null));
+            Item("Открыть обычный чат",async()=>await Run(async()=>Open(StoreChat(await td.Ask("createPrivateChat",new{user_id=c.User,force=true})))));
+            menu.IsOpen=true;return;
+        }
+        if(Peer(c)){
+            Item("Аудиозвонок",()=>Dial(null,null));
+            Item("Начать секретный чат",async()=>await Run(()=>CreateSecret(c)));
+        }
         Item("Приватность и призрак",()=>Panel(1));Item("Автоответчик для чата",()=>Panel(5));
         Item("Истории",async()=>await Run(()=>Stories(c)));
         if(!NoViews)Item("Смотреть истории без отметки",async()=>await Run(()=>Stories(c,true)));

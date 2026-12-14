@@ -31,9 +31,9 @@ public partial class Main:Window {
             if(done)return;
             e.Cancel=true;
             if(closing)return;
-            closing=true;EndFeatures();
+            closing=true;EndFeatures();StopVoice();EndCall();
             Hide();tray?.Dispose();td.Fire("close");
-            await Task.WhenAny(td.Done.Task,Task.Delay(5000));
+            await Task.WhenAny(Task.WhenAll(td.Done.Task,releasingAudio),Task.Delay(5000));
             done=true;
             if(reset){
                 mutex?.ReleaseMutex();mutex?.Dispose();
@@ -56,6 +56,7 @@ public partial class Main:Window {
                 config=Config.Load();
             }
             td.Update+=Update;
+            td.Update+=VoiceUpdate;
             td.Start();
             if(test)await SelfTest();
         }catch(Exception ex){
@@ -82,9 +83,10 @@ public partial class Main:Window {
         await Task.Delay(350);
         Capture("chat.png");
         await FeatureTest(root);
+        SecretTest();await VoiceTest(root);await MemoryTest(root);await CallTest();
         td.Fire("close");await td.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Directory.Delete(root,true);
-        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, shutdown OK");
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, secret chats, voice codec, memory, call engine, shutdown OK");
         done=true;Close();
     }
     void Capture(string name,Window w=null){
@@ -131,13 +133,13 @@ public partial class Main:Window {
         Directory.CreateDirectory(root);
         await td.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
-            use_secret_chats=false,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.12"});
+            use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");
         if(closing)return;
-        ready=phase=="Ready";if(!ready)CancelAll();
+        ready=phase=="Ready";if(!ready){CancelAll();EndCall();StopVoice();}
         Gate.Visibility=ShowIf(!ready);Shell.Visibility=ShowIf(ready);
         switch(phase){
             case "WaitTdlibParameters":
@@ -199,10 +201,11 @@ public partial class Main:Window {
             Item(c.ArchiveOrder>0?"Вернуть из архива":"Убрать чат в архив",async()=>await Run(()=>td.Ask("addChatToList",new{chat_id=c.Id,chat_list=Obj(c.ArchiveOrder>0?"chatListMain":"chatListArchive")})));
             menu.Items.Add(new Separator());
         }
+        Item("Звонки и входящие запросы",CallLog);
         Item("Настройки ZephyrGram",()=>Panel(0));Item("История и фильтры",()=>Panel(3));Item("Проверить обновления",async()=>await Run(()=>FindUpdate(true)));
         Item((notify?"✓ ":"")+"Уведомления Windows",()=>{notify=!notify;SavePrefs();});
         Item("Скачать обновления",()=>Browse("https://github.com/gnsd26/ZephyrGram/releases"));
-        Item("О приложении",()=>{using var reader=new StreamReader(typeof(Main).Assembly.GetManifestResourceStream("ZephyrGram.ThirdParty.txt"));new Window{Title="ZephyrGram 0.2.12 · TDLib",Owner=this,Width=580,Height=440,Content=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=reader.ReadToEnd()}}.ShowDialog();});
+        Item("О приложении",()=>{using var reader=new StreamReader(typeof(Main).Assembly.GetManifestResourceStream("ZephyrGram.ThirdParty.txt"));new Window{Title="ZephyrGram 0.2.13 · TDLib",Owner=this,Width=580,Height=440,Content=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=reader.ReadToEnd()}}.ShowDialog();});
         Item("Выйти из аккаунта",async()=>{if(MessageBox.Show(this,"Завершить сеанс на этом компьютере?","ZephyrGram",MessageBoxButton.YesNo)==MessageBoxResult.Yes)await Run(()=>td.Ask("logOut"));});
         menu.PlacementTarget=(Button)sender;menu.IsOpen=true;
     }

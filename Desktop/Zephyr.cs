@@ -52,6 +52,7 @@ sealed class Options {
     public string SystemPrompt{get;set;}="";
     public List<Line> Dialog{get;set;}=new();
     public Dictionary<long,Mode> Replies{get;set;}=new();
+    public Dictionary<long,MemoryConsent> CloudMemories{get;set;}=new();
     public bool Running{get;set;}
     public DateTime Checked{get;set;}
 }
@@ -101,13 +102,13 @@ public partial class Main {
     }
     async Task FindUpdate(bool manual){
         using var http=new HttpClient(){Timeout=TimeSpan.FromSeconds(12)};
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("ZephyrGram-Windows/0.2.12");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ZephyrGram-Windows/0.2.13");
         var list=JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/gnsd26/ZephyrGram/releases?per_page=100")).AsArray();
         foreach(var release in list){
             var tag=release.S("tag_name");
-            if(!tag.StartsWith("windows-")||!Version.TryParse(tag.Substring(8),out var version)||!release.A("assets").Any(a=>a.S("name").EndsWith("windows-x64.exe")))continue;
+            if(release.B("draft")||!tag.StartsWith("windows-")||!Version.TryParse(tag.Substring(8),out var version)||!release.A("assets").Any(a=>a.S("name").EndsWith("windows-x64.exe")))continue;
             opts.Checked=DateTime.UtcNow;SaveOptions();
-            if(version>new Version(0,2,12)){
+            if(version>new Version(0,2,13)){
                 if(MessageBox.Show(this,"Доступна Windows "+version+". Открыть страницу загрузки?","ZephyrGram",MessageBoxButton.YesNo)==MessageBoxResult.Yes)
                     Browse("https://github.com/gnsd26/ZephyrGram/releases/tag/windows-"+version);
             }else if(manual)MessageBox.Show(this,"Установлена последняя версия для Windows.");

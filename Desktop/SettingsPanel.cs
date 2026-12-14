@@ -54,7 +54,7 @@ public partial class Main {
             int n=i;var item=Act(labels[i],()=>Go(n));item.Margin=new Thickness(9,3,9,3);item.Padding=new Thickness(6,12,6,12);
             buttons.Add(item);nav.Children.Add(item);
         }
-        var footer=Txt("Windows  ·  0.2.12",12);footer.HorizontalAlignment=HorizontalAlignment.Center;nav.Children.Add(footer);
+        var footer=Txt("Windows  ·  0.2.13",12);footer.HorizontalAlignment=HorizontalAlignment.Center;nav.Children.Add(footer);
         void Go(int index){
             body.Children.Clear();scroll.ScrollToTop();
             for(int i=0;i<labels.Length;i++){
@@ -160,10 +160,10 @@ public partial class Main {
             }else if(index==4)AssistantPage(w,body,Go);
             else if(index==5)AutoPage(w,body,Go);
             else{
-                var p=Card(body,"ZephyrGram · 0.2.12",Network.Text+" · TDLib 1.8.71 · "+chats.Count+" чатов");
+                var p=Card(body,"ZephyrGram · 0.2.13",Network.Text+" · TDLib 1.8.71 · "+chats.Count+" чатов");
                 Row(p,Act("Проверить выпуск",async()=>await Run(()=>FindUpdate(true))));
                 Row(p,Act("Сбросить настройки",()=>{
-                    if(MessageBox.Show(w,"Сбросить настройки, ключ ИИ, диалог ассистента, фильтры и правила автоответчика? Плагины отключатся. История правок и вход в Telegram сохранятся.","ZephyrGram",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+                    if(MessageBox.Show(w,"Сбросить настройки, ключ ИИ, диалог ассистента, фильтры и правила автоответчика? Плагины отключатся. История правок и вход в Telegram сохранятся. Облачные данные останутся в хранилище, а ключи к ним на этом ПК будут сброшены. Для удаления из облака сначала отзовите согласие в настройках автоответчика.","ZephyrGram",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
                     StopAuto();seen.Clear();opts=new Options();ghost=false;notify=true;SavePrefs();SaveOptions();ApplyStyle();Go(0);
                 }));
                 var log=Card(body,"Автоответчик","В очереди: "+running.Count+". Последние 50 решений без текста сообщений.");

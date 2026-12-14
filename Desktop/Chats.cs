@@ -6,6 +6,9 @@ public partial class Main {
         public long Id,Order,ArchiveOrder,LastRead,User;
         public bool Pinned;
         public string Title{get;set;}="";
+        public long SecretId;
+        public int Ttl;
+        public string DisplayTitle=>SecretId!=0?"🔒 "+Title:Title;
         public string Type="";
         public int Unread{get;set;}
         public bool Muted,Protected;
@@ -17,7 +20,7 @@ public partial class Main {
         public ImageSource Avatar{get;set;}
         public JsonNode Last;
         public bool Filtered;
-        public string Preview=>Filtered?"Скрыто фильтром":Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
+        public string Preview=>SecretId!=0?"Секретный чат":Filtered?"Скрыто фильтром":Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
         public string Time=>Last==null?"":Stamp(Last);
     }
     static string Stamp(JsonNode m,bool full=false){
@@ -32,7 +35,10 @@ public partial class Main {
             "messageAudio"=>"Аудио · "+c["audio"].S("title"),"messageSticker"=>c["sticker"].S("emoji")+" Стикер",
             "messagePoll"=>"Опрос · "+c["poll"]?["question"].S("text"),"messageAnimation"=>"GIF",
             "messageContact"=>"Контакт · "+c["contact"].S("first_name"),"messageLocation"=>"Местоположение",
-            "messageCall"=>"Звонок","messagePinMessage"=>"Закреплённое сообщение","messageChatAddMembers"=>"Добавлены участники",
+            "messageCall"=>CallDescription(c),"messagePinMessage"=>"Закреплённое сообщение","messageChatAddMembers"=>"Добавлены участники",
+            "messageChatSetMessageAutoDeleteTime"=>c.N("message_auto_delete_time")==0?"Таймер выключен":"Таймер сообщений · "+c.N("message_auto_delete_time")+" с",
+            "messageScreenshotTaken"=>"Сделан снимок экрана",
+            "messageExpiredPhoto" or "messageExpiredVideo" or "messageExpiredVideoNote" or "messageExpiredVoiceNote"=>"Срок просмотра истёк",
             "messageChatDeleteMember"=>"Участник покинул чат",_=>"Служебное сообщение или неподдерживаемое вложение"
         };
         var caption=c["caption"].S("text");
@@ -69,9 +75,10 @@ public partial class Main {
         long id=data.N("id");
         if(!chats.TryGetValue(id,out Chat c))chats[id]=c=new Chat{Id=id};
         c.Title=data.S("title");c.User=data["type"].N("user_id");c.Muted=data["notification_settings"].N("mute_for")>0;
-        c.Protected=data.B("has_protected_content");c.Last=data["last_message"];c.Unread=(int)data.N("unread_count");
+        c.SecretId=data["type"].N("secret_chat_id");c.Ttl=(int)data.N("message_auto_delete_time");
+        c.Protected=c.SecretId!=0||data.B("has_protected_content");c.Last=data["last_message"];c.Unread=(int)data.N("unread_count");
         c.LastRead=data.N("last_read_outbox_message_id");
-        c.Type=data["type"].Kind() switch{"chatTypePrivate"=>"Личный чат","chatTypeSupergroup" when data["type"].B("is_channel")=>"Канал",_=>"Группа"};
+        c.Type=data["type"].Kind() switch{"chatTypeSecret"=>"Секретный чат","chatTypePrivate"=>"Личный чат","chatTypeSupergroup" when data["type"].B("is_channel")=>"Канал",_=>"Группа"};
         c.ServerDraft=data["draft_message"]!=null;
         SetPositions(c,data);
         Avatar(c,data["photo"]?["small"]);Change();return c;
@@ -88,6 +95,13 @@ public partial class Main {
         var id=u.N("chat_id");
         chats.TryGetValue(id,out var c);
         switch(u.Kind()){
+            case "updateSecretChat":ReceiveSecret(u["secret_chat"]);return;
+            case "updateChatMessageAutoDeleteTime" when c!=null:
+                c.Ttl=(int)u.N("message_auto_delete_time");
+                if(c.Ttl>0){CancelReply(id);proposals.Remove(id);}
+                if(id==current)Sub();return;
+            case "updateCall":CallUpdate(u["call"]);return;
+            case "updateNewCallSignalingData":CallSignal(u);return;
             case "updateAuthorizationState":Auth(u["authorization_state"]);return;
             case "updateConnectionState":Network.Text=u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"};return;
             case "updateUser":var user=u["user"];if(user["type"].Kind()=="userTypeBot")bots.Add(user.N("id"));users[user.N("id")]=(user.S("first_name")+" "+user.S("last_name")).Trim();handles[user.N("id")]=user["usernames"].A("active_usernames").FirstOrDefault()?.ToString()??"";return;
@@ -107,9 +121,9 @@ public partial class Main {
                 return;
             case "updateChatPosition" when c!=null:Position(c,u["position"]);break;
             case "updateChatPhoto" when c!=null:c.Avatar=null;Avatar(c,u["photo"]?["small"]);break;
-            case "updateChatTitle" when c!=null:c.Title=u.S("title");if(current==id)ChatName.Text=c.Title;break;
+            case "updateChatTitle" when c!=null:c.Title=u.S("title");if(current==id)ChatName.Text=c.DisplayTitle;break;
             case "updateChatHasProtectedContent" when c!=null:
-                c.Protected=u.B("has_protected_content");
+                c.Protected=c.SecretId!=0||u.B("has_protected_content");
                 if(c.Protected){CancelReply(id);proposals.Remove(id);ShowDraft();foreach(var k in seen.Keys.Where(x=>x.Item1==id).ToArray())seen.Remove(k);}
                 break;
             case "updateChatReadInbox" when c!=null:c.Unread=(int)u.N("unread_count");break;
@@ -126,16 +140,18 @@ public partial class Main {
                 }
                 if(u.Kind()=="updateMessageSendFailed")Say("Не отправлено · "+u["error"].S("message"));
                 if(u.Kind()=="updateNewMessage"&&!Hidden(m)&&ready&&notify&&!m.B("is_outgoing")&&(!IsActive||chat!=current)&&chats.TryGetValue(chat,out var sender)&&!sender.Muted)
-                    tray?.ShowBalloonTip(3500,sender.Title,"Новое сообщение",Forms.ToolTipIcon.Info);
+                    tray?.ShowBalloonTip(3500,sender.SecretId!=0?"Секретный чат":sender.Title,"Новое сообщение",Forms.ToolTipIcon.Info);
                 return;
             case "updateDeleteMessages" when !u.B("from_cache"):
                 foreach(var n in u.A("message_ids")){
                     long deleted=n.GetValue<long>();InvalidateReply(id,deleted);
+                    if(playingVoice==(id,deleted))StopVoicePlayback();
                     if(u.B("is_permanent"))Changed(id,deleted,null);
                 }
                 if(id!=current)return;
                 foreach(var n in u.A("message_ids"))messages.Remove(n.GetValue<long>());Draw(false);return;
             case "updateMessageContent":
+                if(playingVoice==(id,u.N("message_id"))&&u["new_content"].Kind()!="messageVoiceNote")StopVoicePlayback();
                 Changed(id,u.N("message_id"),u["new_content"]);InvalidateReply(id,u.N("message_id"));
                 if(id!=current)return;
                 if(messages.TryGetValue(u.N("message_id"),out var msg)){msg["content"]=u["new_content"].DeepClone();Draw(false);}return;
@@ -181,7 +197,7 @@ public partial class Main {
         contacts.Clear();
         foreach(var i in ids){
             long uid=i.GetValue<long>();contacts.Add(uid);
-            if(!chats.Values.Any(c=>c.User==uid))td.Fire("createPrivateChat",new {user_id=uid,force=false});
+            if(!chats.Values.Any(c=>c.User==uid&&c.SecretId==0))td.Fire("createPrivateChat",new {user_id=uid,force=false});
         }
         ListChats();if(ids.Count==0)Say("Список контактов пуст");
     });
@@ -198,12 +214,13 @@ public partial class Main {
     void Choose(object s,SelectionChangedEventArgs e){if(!refreshing&&Chats.SelectedItem is Chat c)Open(c);}
     void Sub(){
         if(chats.TryGetValue(current,out var c))Subtitle.Text=c.Type+(opts.ShowId?" · "+current:"")+(NoRead?" · Без прочтения":"")+(opts.Running&&Active("ai_autoreply")&&opts.Replies.ContainsKey(current)?" · ИИ":"");
-        Read.Visibility=ShowIf(NoRead);ShowDraft();
+        Read.Visibility=ShowIf(NoRead);ShowDraft();UpdatePrivateHeader(c);
     }
     void Open(Chat c){
         if(current!=0){td.Fire("closeChat",new {chat_id=current});drafts[current]=editId==0?Compose.Text:"";}
         current=c.Id;Compose.Text=drafts.GetValueOrDefault(current,"");drafts.Remove(current);Compose.CaretIndex=Compose.Text.Length;
-        ChatName.Text=c.Title;Sub();CancelContext(null,null);Empty.Visibility=Visibility.Collapsed;Conversation.Visibility=Visibility.Visible;
+        ChatName.Text=c.DisplayTitle;Sub();CancelContext(null,null);Empty.Visibility=Visibility.Collapsed;Conversation.Visibility=Visibility.Visible;
+        if(c.SecretId!=0&&!secretStates.ContainsKey(c.SecretId))_=Run(async()=>ReceiveSecret(await td.Ask("getSecretChat",new{secret_chat_id=c.SecretId})));
         InChat.Clear();SearchBar.Visibility=Visibility.Collapsed;td.Fire("openChat",new {chat_id=current});ListChats();HistoryStart(false);Compose.Focus();
     }
 }

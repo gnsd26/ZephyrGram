@@ -1,6 +1,12 @@
 bin/
 obj/
 out/
+native/
+panel-*.png
+secret.png
+call.png
+voice.png
+memory.png
 selftest-*.txt
 setup.png
 chat.png

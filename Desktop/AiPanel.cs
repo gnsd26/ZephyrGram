@@ -53,17 +53,18 @@ public partial class Main {
     void AutoPage(Window w,Panel body,Action<int> go){
         var p=Card(body,"ИИ-автоответчик","Только выбранные чаты, пока клиент запущен. В группах — только упоминания. Входящие сообщения и выбранный контекст передаются вашему ИИ-серверу.");
         if(!Active("ai_autoreply")){
-            Row(p,Act("Установить и включить в магазине",()=>go(2),true));return;
+            Row(p,Act("Установить и включить в магазине",()=>go(2),true));CloudMemoryPanel(w,body);return;
         }
         if(opts.Model==""||opts.Host==""){
-            Row(p,Act("Настроить сервер и модель",()=>go(4),true));return;
+            Row(p,Act("Настроить сервер и модель",()=>go(4),true));CloudMemoryPanel(w,body);return;
         }
         p.Children.Add(Txt(opts.Host+"  ·  "+opts.Model));
         Toggle(p,"Разрешить обработку выбранных чатов",opts.Running,x=>{
             if(!x)StopAuto();else opts.Running=true;SaveOptions();Sub();
         });
         Row(p,Act("Настройки ИИ",()=>go(4)),Act("Журнал",()=>go(6)));
-        var available=chats.Values.Where(c=>c.Type!="Канал"&&!c.Protected&&c.Id!=me&&c.Id!=777000&&!bots.Contains(c.User))
+        CloudMemoryPanel(w,body);
+        var available=chats.Values.Where(c=>CanUseAi(c)&&c.Id!=me&&c.Id!=777000&&!bots.Contains(c.User))
             .OrderByDescending(c=>c.Id==current).ThenByDescending(c=>c.Order).ToArray();
         if(available.Length>0){
             var q=Card(body,"Правила по чатам","Обычный ответ с вашей стороны отменяет ожидающий запрос. При частых сообщениях ответ сохраняется черновиком.");

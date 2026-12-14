@@ -52,6 +52,15 @@ public partial class Main {
         OnIncoming(Incoming(9));await Idle();Check(proposals.ContainsKey(1),"Cooldown");
         StopAuto();SaveOptions();Check(!Restore("preferences",new Options{Running=true}).Running,"Stop");
         Panel(2);
+        chats[2].User=2;
+        var window=Sheet(this,"Проверка памяти",715,760);
+        var body=new StackPanel{Margin=new Thickness(10)};
+        window.Content=new ScrollViewer{Content=body};
+        window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=window.Top=-30000;
+        window.ShowActivated=false;window.ShowInTaskbar=false;
+        CloudMemoryPanel(window,body);
+        window.Loaded+=async(_,_)=>{await Task.Delay(100);Capture("memory.png",window);window.Close();};
+        window.ShowDialog();
         store.Remove("ai_autoreply");Check(!Active("ai_autoreply"),"Uninstall");
     }
 }

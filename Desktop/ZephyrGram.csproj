@@ -10,18 +10,27 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
-    <Version>0.2.12</Version>
+    <Version>0.2.13</Version>
     <ApplicationIcon>Zephyr.ico</ApplicationIcon>
     <AssemblyName>ZephyrGram</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="tdlib.native.win-x64" Version="1.8.71" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="Concentus" Version="2.2.2" />
     <PackageReference Include="Jint" Version="4.18.2" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <EmbeddedResource Include="desktop-store.json" LogicalName="desktop-store.json" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <EmbeddedResource Include="ThirdParty.txt" />
     <Resource Include="Zephyr.png" />
+    <Content Include="native/ntgcalls.dll" Link="ntgcalls.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="false" />
   </ItemGroup>
+  <Target Name="CheckCallEngine" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('native/ntgcalls.dll')" Text="Run Get-CallEngine.ps1 in Desktop to fetch the Windows x64 calling library." />
+    <GetFileHash Files="native/ntgcalls.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="CallEngineHash" />
+    </GetFileHash>
+    <Error Condition="'$(CallEngineHash)' != 'D1E12DA967FE1B8575ABC2402F605954E66CF937E57E516AC78156DBEF63A1E0'" Text="Unexpected NTgCalls DLL. Check the source or run Get-CallEngine.ps1." />
+  </Target>
 </Project>

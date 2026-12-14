@@ -32,7 +32,7 @@
        <DockPanel>
         <Grid Width="46" Height="46" Margin="0,0,11,0"><Rectangle RadiusX="{DynamicResource AvatarRadius}" RadiusY="{DynamicResource AvatarRadius}" Fill="{Binding Color}"/><TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="White" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/><Rectangle RadiusX="{DynamicResource AvatarRadius}" RadiusY="{DynamicResource AvatarRadius}"><Rectangle.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Rectangle.Fill></Rectangle></Grid>
         <StackPanel DockPanel.Dock="Right" Margin="5,0,0,0"><TextBlock Text="{Binding Time}" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/><Border Background="#1876DC" CornerRadius="12" Padding="7,1" Margin="0,5,0,0" Visibility="{Binding Badge}" HorizontalAlignment="Right"><TextBlock Text="{Binding Unread}" Foreground="White" FontSize="12"/></Border></StackPanel>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Margin="0,4,0,0" Text="{Binding Preview}" Foreground="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Margin="0,4,0,0" Text="{Binding Preview}" Foreground="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/></StackPanel>
        </DockPanel>
       </DataTemplate></ListBox.ItemTemplate>
      </ListBox>
@@ -44,18 +44,21 @@
      <DockPanel>
       <Button DockPanel.Dock="Right" Content="•••" Click="ChatActions" ToolTip="Действия в чате" Margin="6,0,0,0"/><Button DockPanel.Dock="Right" Content="Поиск" Click="SearchInChat"/>
       <Button DockPanel.Dock="Right" Margin="0,0,8,0" Name="Read" Content="Прочитать" Click="MarkRead"/>
+      <Button DockPanel.Dock="Right" Name="CallButton" Visibility="Collapsed" Margin="0,0,6,0" Click="Dial" FontFamily="Segoe MDL2 Assets" FontSize="17" ToolTip="Аудиозвонок" Content="&#xE717;"/>
       <StackPanel VerticalAlignment="Center"><TextBlock Name="ChatName" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="Subtitle" FontSize="12" Foreground="{StaticResource Muted}"/></StackPanel>
      </DockPanel>
     </Border>
     <DockPanel Name="SearchBar" Visibility="Collapsed" Background="White" DockPanel.Dock="Top" LastChildFill="True">
      <Button DockPanel.Dock="Right" Content="Закрыть" Click="EndSearch"/><Button DockPanel.Dock="Right" Content="Найти" Click="RunSearch" Margin="6,0"/><TextBox Name="InChat" Margin="12,0" KeyDown="InChatKey"/>
     </DockPanel>
-    <Border Background="White" Margin="16,8,16,15" Padding="8" CornerRadius="17" DockPanel.Dock="Bottom">
+    <Button Name="PrivacyStrip" Visibility="Collapsed" Click="SecretInfo" Background="#DCF5EE" Foreground="#0E674F" DockPanel.Dock="Top" Margin="12,6,12,0"/>
+    <Border Name="Composer" Background="White" Margin="16,8,16,15" Padding="8" CornerRadius="17" DockPanel.Dock="Bottom">
      <StackPanel>
       <DockPanel Name="AiBar" Visibility="Collapsed" Margin="0,0,0,6"><Button DockPanel.Dock="Right" Content="×" Click="RejectDraft"/><Button DockPanel.Dock="Right" Content="Вставить" Click="AcceptDraft" Margin="4,0"/><TextBlock Name="AiResult" TextTrimming="CharacterEllipsis" Foreground="#444298" Margin="8,7"/></DockPanel>
       <DockPanel Name="ContextBar" Visibility="Collapsed"><Button DockPanel.Dock="Right" Content="×" Click="CancelContext"/><TextBlock Name="ContextLabel" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}" Margin="12,6"/></DockPanel>
       <DockPanel>
        <Button FontFamily="Segoe MDL2 Assets" Content="&#xE723;" FontSize="18" ToolTip="Прикрепить файл" Click="Attach" VerticalAlignment="Bottom" Height="42"/>
+       <Button FontFamily="Segoe MDL2 Assets" Content="&#xE720;" FontSize="18" ToolTip="Записать голосовое сообщение" Click="RecordVoice" VerticalAlignment="Bottom" Height="42" Margin="4,0,0,0"/>
        <Button FontFamily="Segoe MDL2 Assets" Content="&#xE899;" FontSize="18" ToolTip="Стикеры и GIF" Click="PickSticker" VerticalAlignment="Bottom" Height="42" Margin="4,0"/>
        <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" FontFamily="Segoe MDL2 Assets" FontSize="18" Content="&#xE724;" ToolTip="Отправить" Click="Send" Height="42" VerticalAlignment="Bottom"/>
        <Grid>
@@ -88,7 +91,7 @@
      <Button Name="Next" Style="{StaticResource Primary}" Content="Продолжить" Click="Submit" Margin="0,6,0,0" Visibility="Collapsed"/>
      <Button Name="Alt" Click="Alternative" Margin="0,10,0,0" Visibility="Collapsed"/>
      <Button Name="Reset" Content="Изменить параметры API" Background="Transparent" Click="ResetApi" Margin="0,5,0,0" Visibility="Collapsed"/>
-     <TextBlock Text="Неофициальный клиент Telegram  ·  0.2.12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" FontSize="12" Margin="0,18,0,0"/>
+     <TextBlock Text="Неофициальный клиент Telegram  ·  0.2.13" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" FontSize="12" Margin="0,18,0,0"/>
     </StackPanel>
    </Border></ScrollViewer>
   </Grid>

@@ -27,7 +27,7 @@ public partial class Main {
         var confirm=new Button{Content="Переслать",IsEnabled=false,Margin=new Thickness(0,10,0,0)};
         DockPanel.SetDock(filter,Dock.Top);DockPanel.SetDock(confirm,Dock.Bottom);
         root.Children.Add(filter);root.Children.Add(confirm);root.Children.Add(list);picker.Content=root;
-        void Find()=>list.ItemsSource=chats.Values.Where(c=>c.Order>0&&c.Title.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).OrderByDescending(c=>c.Order).ToList();
+        void Find()=>list.ItemsSource=chats.Values.Where(c=>c.SecretId==0&&c.Order>0&&c.Title.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).OrderByDescending(c=>c.Order).ToList();
         filter.TextChanged+=(_,_)=>Find();Find();
         list.SelectionChanged+=(_,_)=>confirm.IsEnabled=list.SelectedItem!=null;
         confirm.Click+=(_,_)=>picker.DialogResult=true;
@@ -149,7 +149,7 @@ public partial class Main {
                 var thumb=sticker["thumbnail"]?["file"];
                 if(thumb!=null)StickerPreview(box,thumb,opts.StickerSize);
             }
-            if(body.Kind()=="messagePhoto"&&!body.B("is_secret")&&!body.B("has_spoiler")){
+            if(body.Kind()=="messagePhoto"&&!body.B("is_secret")&&!body.B("has_spoiler")&&m["self_destruct_type"]==null){
                 var small=body["photo"].A("sizes").FirstOrDefault(p=>p.N("width")>=300)?["photo"]??file;
                 if(small!=null&&small.N("size")<4000000){
                     var image=new Image{MaxHeight=opts.PictureSize,MaxWidth=opts.PictureSize,Stretch=Stretch.Uniform};
@@ -220,7 +220,7 @@ public partial class Main {
     }
     async void Send(object s,RoutedEventArgs e){
         if(string.IsNullOrWhiteSpace(Compose.Text))return;
-        await Transmit(TextContent(editId==0?SignedText(Compose.Text.Trim()):Compose.Text.Trim()));
+        await Transmit(TextContent(editId==0&&chats.GetValueOrDefault(current)?.SecretId==0?SignedText(Compose.Text.Trim()):Compose.Text.Trim()));
     }
     async void Attach(object s,RoutedEventArgs e){
         if(editId!=0){Say("Сначала завершите редактирование");return;}
@@ -235,7 +235,7 @@ public partial class Main {
     }
     bool sending;
     async Task Transmit(JsonObject content){
-        if(current==0||sending)return;
+        if(current==0||sending||!Composer.IsEnabled)return;
         long chat=current,edit=editId,reply=replyId;
         CancelReply(chat);string original=Compose.Text;sending=true;
         try{
