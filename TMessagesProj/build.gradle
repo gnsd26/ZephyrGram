@@ -147,7 +147,12 @@ android {
         // Credentials may also live in local.properties, which is excluded from Git.
         def tgApiId = (project.findProperty('TG_API_ID') ?: System.getenv('TG_API_ID') ?: getProps('TG_API_ID') ?: '').toString().trim()
         def tgApiHash = (project.findProperty('TG_API_HASH') ?: System.getenv('TG_API_HASH') ?: getProps('TG_API_HASH') ?: '').toString().trim()
-        if (!(tgApiId ==~ /[0-9]+/) || !tgApiId.isInteger() || tgApiId.toInteger() <= 0 || !(tgApiHash ==~ /[0-9a-fA-F]{32}/)) {
+        // The release workflow requires both inputs to be non-empty. An explicit
+        // pair of ON_DEVICE markers selects interactive registration.
+        if (tgApiId == 'ON_DEVICE' && tgApiHash == 'ON_DEVICE') {
+            tgApiId = '0'
+            tgApiHash = ''
+        } else if (!(tgApiId ==~ /[0-9]+/) || !tgApiId.isInteger() || tgApiId.toInteger() <= 0 || !(tgApiHash ==~ /[0-9a-fA-F]{32}/)) {
             throw new GradleException('TG_API_ID (positive 32-bit integer) and TG_API_HASH (32 hex chars) must be set in local.properties, environment variables or -P properties. On Windows run scripts/configure-windows.ps1. Get your own at https://my.telegram.org')
         }
         tgApiId = tgApiId.toInteger().toString()

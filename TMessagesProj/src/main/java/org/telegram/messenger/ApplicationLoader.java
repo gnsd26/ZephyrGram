@@ -189,7 +189,7 @@ public class ApplicationLoader extends Application {
     }
 
     public static void postInitApplication() {
-        if (applicationInited || applicationContext == null) {
+        if (applicationInited || applicationContext == null || BuildVars.APP_ID == 0) {
             return;
         }
         applicationInited = true;
@@ -295,6 +295,9 @@ public class ApplicationLoader extends Application {
         super.onCreate();
 
         // AndroidUtilities must be initialized before FileLog
+        if (BuildVars.APP_ID == 0) {
+            org.telegram.messenger.zephyr.ZephyrApiCredentials.restore(this);
+        }
         final String helloWorld = AndroidUtilities.getHelloWorld();
 
         if (BuildVars.LOGS_ENABLED) {
@@ -354,10 +357,8 @@ public class ApplicationLoader extends Application {
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
 
-        AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
-
         LauncherIconController.tryFixLauncherIconIfNeeded();
-        ProxyRotationController.init();
+        if (BuildVars.APP_ID != 0) startZephyrServices();
 
         //if (BuildConfig.DEBUG_PRIVATE_VERSION) {
         //    Choreographer60FpsContent.getInstance().addFrameCallback(debugEverySecondChecks, 1);
@@ -368,7 +369,13 @@ public class ApplicationLoader extends Application {
         NotificationCenter.sanitize();
     });
 
+    public static void startZephyrServices() {
+        AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
+        ProxyRotationController.init();
+    }
+
     public static void startPushService() {
+        if (BuildVars.APP_ID == 0) return;
         // ZephyrGram: no FCM in this fork, so the persistent connection is on by default
         boolean enabled = org.telegram.messenger.zephyr.ZephyrPush.isServiceEnabled();
         if (enabled) {
