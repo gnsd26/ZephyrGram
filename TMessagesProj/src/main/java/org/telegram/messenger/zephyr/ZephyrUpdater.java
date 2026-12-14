@@ -41,7 +41,7 @@ import java.util.Locale;
  */
 public class ZephyrUpdater {
 
-    private static final String RELEASES_URL = "https://api.github.com/repos/oceansde012/ZephyrGram/releases/latest";
+    private static final String RELEASES_URL = "https://api.github.com/repos/gnsd26/ZephyrGram/releases/latest";
     private static final long AUTO_CHECK_INTERVAL = 24L * 60 * 60 * 1000;
     private static final int MAX_CHANGELOG_LENGTH = 1500;
     private static final String APK_MIME = "application/vnd.android.package-archive";

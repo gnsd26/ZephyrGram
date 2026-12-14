@@ -30,11 +30,11 @@ import java.util.concurrent.Executors;
 /** Signed store transport. Cached snapshots are reverified; expired snapshots are display-only. */
 public final class PluginRepository {
     public static final PluginRepository INSTANCE = new PluginRepository();
-    public static final String REPO = "oceansde012/ZephyrGram-Plugins";
+    public static final String REPO = "gnsd26/ZephyrGram-Plugins";
     private static final String BASE = "https://raw.githubusercontent.com/" + REPO + "/index/";
     /** Owner public keys (32 raw Ed25519 bytes); empty deliberately fails closed. */
     public static final byte[][] PUBLIC_KEYS = new byte[][]{
-        new byte[]{(byte) 0xc1, (byte) 0x5e, (byte) 0x61, (byte) 0xaf, (byte) 0x54, (byte) 0xfc, (byte) 0x1a, (byte) 0xd8, (byte) 0xc8, (byte) 0x7b, (byte) 0x96, (byte) 0x9c, (byte) 0xc0, (byte) 0x80, (byte) 0xdb, (byte) 0x21, (byte) 0x09, (byte) 0xf7, (byte) 0xb7, (byte) 0x9b, (byte) 0xba, (byte) 0x73, (byte) 0x5b, (byte) 0x2f, (byte) 0x50, (byte) 0xba, (byte) 0xfb, (byte) 0xd7, (byte) 0x5b, (byte) 0x2e, (byte) 0x1f, (byte) 0xc3}
+        new byte[]{(byte) 0x61, (byte) 0x98, (byte) 0x63, (byte) 0x0b, (byte) 0x9c, (byte) 0x35, (byte) 0xac, (byte) 0x56, (byte) 0xbf, (byte) 0xc8, (byte) 0x1d, (byte) 0x07, (byte) 0xf4, (byte) 0xe0, (byte) 0x1f, (byte) 0xc3, (byte) 0xf5, (byte) 0x89, (byte) 0x67, (byte) 0x2e, (byte) 0xcb, (byte) 0x6d, (byte) 0xef, (byte) 0x16, (byte) 0x9f, (byte) 0xb1, (byte) 0xf0, (byte) 0xd3, (byte) 0x2b, (byte) 0x34, (byte) 0x4c, (byte) 0x23}
     };
     private static final String FALLBACK_BASE = "https://cdn.jsdelivr.net/gh/" + REPO + "@index/";
     private static final int MAX_INDEX_BYTES = 2 * 1024 * 1024;
