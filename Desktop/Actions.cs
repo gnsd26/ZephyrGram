@@ -100,6 +100,7 @@ public partial class Main {
             Item("Аудиозвонок",()=>Dial(null,null));
             Item("Начать секретный чат",async()=>await Run(()=>CreateSecret(c)));
         }
+        Item("Запланированные сообщения",()=>ShowScheduled(null,null));
         Item("Приватность и призрак",()=>Panel(1));Item("Автоответчик для чата",()=>Panel(5));
         Item("Истории",async()=>await Run(()=>Stories(c)));
         if(!NoViews)Item("Смотреть истории без отметки",async()=>await Run(()=>Stories(c,true)));

@@ -123,6 +123,14 @@ public partial class Main {
             .Where(j=>j.Chat==current&&j.Action=="Удалено"&&!messages.ContainsKey(j.Message)
                 &&j.Message>=oldestLoaded)
             .DistinctBy(j=>j.Message).ToDictionary(j=>j.Message):new Dictionary<long,HistoryItem>();
+        int radius=opts.Cards?Math.Clamp(opts.BubbleRadius,0,17):0;
+        int outgoingColor=opts.OutgoingBubbleColor??DefaultOutgoingBubbleColor;
+        var outgoingBackground=ChatBrush(outgoingColor);
+        var outgoingForeground=BubbleForeground(outgoingColor);
+        bool customOutgoing=opts.OutgoingBubbleColor.HasValue;
+        var outgoingTime=customOutgoing?outgoingForeground:ChatBrush(0x5da64e);
+        var incomingTime=ChatBrush(0x829099);
+        var dateBackground=new SolidColorBrush(Color.FromArgb((byte)(opts.UseWallpaperImage||opts.WallpaperColor.HasValue?164:95),44,80,54));
         DateTime? day=null;
         foreach(var key in messages.Keys.Concat(deleted.Keys).Order()){
             if(deleted.TryGetValue(key,out var entry)){
@@ -144,7 +152,7 @@ public partial class Main {
                 string title=day==DateTime.Today?"Сегодня":day==DateTime.Today.AddDays(-1)?"Вчера":
                     at.ToString(at.Year==DateTime.Today.Year?"d MMMM":"d MMMM yyyy",System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
                 Bubbles.Children.Add(new Border{HorizontalAlignment=HorizontalAlignment.Center,CornerRadius=new CornerRadius(14),
-                    Background=new SolidColorBrush(Color.FromArgb(95,44,80,54)),Padding=new Thickness(12,3,12,4),Margin=new Thickness(0,8,0,8),
+                    Background=dateBackground,Padding=new Thickness(12,3,12,4),Margin=new Thickness(0,8,0,8),
                     Child=new TextBlock{Text=title,FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White}});
             }
             bool mine=m.B("is_outgoing");
@@ -153,7 +161,8 @@ public partial class Main {
                 box.Children.Add(new TextBlock{Text=value,FontSize=size,Foreground=color,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,2),HorizontalAlignment=right?HorizontalAlignment.Right:HorizontalAlignment.Left});
             }
             if(!mine&&c.Type=="Группа")LabelLine(users.GetValueOrDefault(m["sender_id"].N("user_id"),c.Title),13,(Brush)FindResource("Accent"));
-            if(m["reply_to"] is JsonNode reply)LabelLine("↪ "+(messages.TryGetValue(reply.N("message_id"),out var orig)?Summary(orig["content"]).Split('\n')[0].TakeText(85):"Ответ на сообщение"),13,(Brush)FindResource("Accent"));
+            if(m["reply_to"] is JsonNode reply)LabelLine("↪ "+(messages.TryGetValue(reply.N("message_id"),out var orig)?Summary(orig["content"]).Split('\n')[0].TakeText(85):"Ответ на сообщение"),13,
+                mine&&customOutgoing?outgoingForeground:(Brush)FindResource("Accent"));
             var file=Media(body);
             if(body.Kind()=="messageSticker"&&body["sticker"] is JsonNode sticker){
                 var thumb=sticker["thumbnail"]?["file"];
@@ -170,7 +179,7 @@ public partial class Main {
                 }
             }
             var text=Summary(body);
-            var line=new TextBlock{Text=text,FontSize=opts.FontSize,Foreground=Brushes.Black,TextWrapping=TextWrapping.Wrap};
+            var line=new TextBlock{Text=text,FontSize=opts.FontSize,Foreground=mine?outgoingForeground:Brushes.Black,TextWrapping=TextWrapping.Wrap};
             box.Children.Add(line);
             foreach(System.Text.RegularExpressions.Match link in System.Text.RegularExpressions.Regex.Matches(text,@"https?://[^\s<>]+").Take(4)){
                 if(!Uri.TryCreate(link.Value,UriKind.Absolute,out var url)||url.UserInfo.Length!=0||url.Host.Length==0)continue;
@@ -199,7 +208,7 @@ public partial class Main {
             if(!opts.HideStickerTime||body.Kind()!="messageSticker"){
                 var time=new TextBlock{Text=(m.N("edit_date")!=0?"изменено  ":"")+at.ToString(opts.Seconds?"HH:mm:ss":"HH:mm")+status,
                     FontSize=12,Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Right,
-                    Foreground=new SolidColorBrush(mine?Color.FromRgb(93,166,78):Color.FromRgb(130,144,153))};
+                    Foreground=mine?outgoingTime:incomingTime};
                 if(box.Children[^1]==line){
                     box.Children.Remove(line);
                     var row=new Grid();
@@ -208,9 +217,9 @@ public partial class Main {
                     Grid.SetColumn(time,1);row.Children.Add(line);row.Children.Add(time);box.Children.Add(row);
                 }else box.Children.Add(time);
             }
-            var border=new Border{Child=box,CornerRadius=opts.Cards?new CornerRadius(15,15,mine?3:15,mine?15:3):new CornerRadius(2),
+            var border=new Border{Child=box,CornerRadius=ChatBubbleCorners(radius,mine),
                 Padding=new Thickness(12,6,10,7),MaxWidth=Math.Clamp(ActualWidth*.50,300,720),
-                Background=mine?new SolidColorBrush(Color.FromRgb(239,255,222)):Brushes.White};
+                Background=mine?outgoingBackground:Brushes.White};
             var menu=new ContextMenu();
             void ActionItem(string title,Action action){var item=new MenuItem{Header=title};item.Click+=(_,_)=>action();menu.Items.Add(item);}
             ActionItem("Ответить",()=>{editId=0;replyId=mid;Context("Ответ · "+text);});
@@ -230,7 +239,7 @@ public partial class Main {
             });
             Extras(c,m,body,text,menu,border);border.ContextMenu=menu;
             var wrapper=new Grid{Margin=new Thickness(6,2,6,2),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left};
-            if(opts.Cards)wrapper.Children.Add(new System.Windows.Shapes.Path{
+            if(radius>0)wrapper.Children.Add(new System.Windows.Shapes.Path{
                 Data=Geometry.Parse(mine?"M0,0 Q1,10 9,13 Q3,14 0,12 Z":"M9,0 Q8,10 0,13 Q6,14 9,12 Z"),
                 Fill=border.Background,VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=wrapper.HorizontalAlignment,
                 Margin=mine?new Thickness(0,0,-6,0):new Thickness(-6,0,0,0)});
@@ -262,17 +271,18 @@ public partial class Main {
         else await Transmit(Obj("inputMessageDocument",new {document=Obj("inputDocument",new {document=f}),caption}));
     }
     bool sending;
-    async Task Transmit(JsonObject content){
+    async Task Transmit(JsonObject content,JsonObject options=null){
         if(current==0||sending||!Composer.IsEnabled)return;
         long chat=current,edit=editId,reply=replyId;
         CancelReply(chat);string original=Compose.Text;sending=true;
         try{
             var result=edit!=0?await td.Ask("editMessageText",new {chat_id=chat,message_id=edit,input_message_content=content}):
-                await td.Ask("sendMessage",new {chat_id=chat,reply_to=reply==0?null:Obj("inputMessageReplyToMessage",new {message_id=reply}),input_message_content=content});
+                await td.Ask("sendMessage",new {chat_id=chat,options,reply_to=reply==0?null:Obj("inputMessageReplyToMessage",new {message_id=reply}),input_message_content=content});
             if(chat!=current)return;
             if(Compose.Text==original)Compose.Clear();
             CancelContext(null,null);
-            if(searching)EndSearch(null,null);
+            if(options?["scheduling_state"]!=null)Say("Сообщение запланировано");
+            else if(searching)EndSearch(null,null);
             else {messages[result.N("id")]=result;Draw(true);}
             Compose.Focus();
         }catch(Exception ex){Error(ex);}finally{sending=false;}

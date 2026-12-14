@@ -8,7 +8,7 @@ record HistoryItem(long Chat,long Message,string Name,string Body,string Action,
 record Line(string role,string content);
 record Mode(int Kind,string Prompt,int Tone,int Delay,int Context,bool SkipLinks,bool Short,bool Photos=false,bool Voices=false,
     string Language="",int Gender=0,string About="",string Notes="",bool Reactions=false);
-sealed class Options {
+sealed partial class Options {
     public bool Offline{get;set;}
     public bool NoTyping{get;set;}
     public bool NoRead{get;set;}

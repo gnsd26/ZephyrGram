@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
+using System.Windows.Shapes;
+using Forms=System.Windows.Forms;
 
 namespace Zephyr;
 public partial class Main {
@@ -10,7 +12,7 @@ public partial class Main {
     static readonly Brush SettingsSelection=SettingsBrush(227,241,251);
     static readonly Brush SettingsTrack=SettingsBrush(164,176,188);
     static readonly ControlTemplate SettingsSwitchTemplate=CreateSettingsSwitchTemplate();
-    const string SettingsVersion="0.2.13 Preview 3";
+    const string SettingsVersion="0.2.13 Preview 4";
 
     static Brush SettingsBrush(byte red,byte green,byte blue){
         var brush=new SolidColorBrush(Color.FromRgb(red,green,blue));
@@ -173,6 +175,135 @@ public partial class Main {
         return template;
     }
 
+    void ChatAppearance(Window owner,Panel body){
+        var card=Card(body,"Оформление переписки");
+        var preview=new Grid{MinHeight=114,Margin=new Thickness(0,4,0,10),ClipToBounds=true};
+        var highlight=new Rectangle{Fill=((Shape)Wallpaper.Children[0]).Fill};
+        var texture=new Rectangle{Opacity=Pattern.Opacity};
+        var samples=new StackPanel{Margin=new Thickness(14,12,14,12)};
+        preview.Children.Add(highlight);
+        preview.Children.Add(texture);
+        preview.Children.Add(samples);
+        card.Children.Add(preview);
+        Border Sample(string text,bool mine){
+            var bubble=new Border{Child=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap},Padding=new Thickness(11,7,11,7),
+                Margin=new Thickness(0,3,0,3),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left};
+            samples.Children.Add(bubble);
+            return bubble;
+        }
+        var incoming=Sample("Привет! Как дела?",false);
+        var outgoing=Sample("Отлично, спасибо!",true);
+        incoming.Background=Brushes.White;
+        incoming.BorderBrush=SettingsDivider;
+        incoming.BorderThickness=new Thickness(1);
+        var values=CardRange("Размер текста",Math.Clamp(opts.FontSize,12,30),12,30);
+        var radius=CardRange("Скругление сообщений",opts.Cards?Math.Clamp(opts.BubbleRadius,0,17):0,0,17);
+        Slider CardRange(string label,int value,int min,int max){
+            var title=Txt("",13,true);
+            card.Children.Add(title);
+            var slider=new Slider{Minimum=min,Maximum=max,Value=value,TickFrequency=1,IsSnapToTickEnabled=true,
+                SmallChange=1,LargeChange=1,Margin=new Thickness(0,1,0,8)};
+            AutomationProperties.SetName(slider,label);
+            void ShowValue()=>title.Text=$"{label} · {(int)slider.Value}";
+            ShowValue();
+            slider.ValueChanged+=(_,_)=>ShowValue();
+            card.Children.Add(slider);
+            return slider;
+        }
+        void PaintPreview(){
+            PaintChatWallpaper(preview,highlight,texture);
+            int amount=(int)radius.Value;
+            int rgb=opts.OutgoingBubbleColor??DefaultOutgoingBubbleColor;
+            outgoing.Background=ChatBrush(rgb);
+            incoming.CornerRadius=ChatBubbleCorners(amount,false);
+            outgoing.CornerRadius=ChatBubbleCorners(amount,true);
+            ((TextBlock)incoming.Child).FontSize=values.Value;
+            ((TextBlock)outgoing.Child).FontSize=values.Value;
+            ((TextBlock)outgoing.Child).Foreground=BubbleForeground(rgb);
+        }
+        values.ValueChanged+=(_,_)=>PaintPreview();
+        radius.ValueChanged+=(_,_)=>PaintPreview();
+        void Commit(){
+            SaveOptions();
+            ApplyStyle();
+            PaintPreview();
+        }
+        int? PickColor(int rgb){
+            using var dialog=new Forms.ColorDialog{FullOpen=true,Color=System.Drawing.Color.FromArgb(rgb|unchecked((int)0xff000000))};
+            return dialog.ShowDialog()==Forms.DialogResult.OK?dialog.Color.ToArgb()&0xffffff:null;
+        }
+        Row(card,Act("Применить размеры",()=>{
+            opts.FontSize=(int)values.Value;
+            opts.BubbleRadius=(int)radius.Value;
+            opts.Cards=opts.BubbleRadius>0;
+            Commit();
+        },true),Act("Цвет исходящих",()=>{
+            if(PickColor(opts.OutgoingBubbleColor??DefaultOutgoingBubbleColor) is not int color)return;
+            opts.OutgoingBubbleColor=color;
+            Commit();
+        }),Act("Сбросить цвет исходящих",()=>{
+            opts.OutgoingBubbleColor=null;
+            Commit();
+        }));
+
+        var backgrounds=Card(body,"Фон диалога");
+        var presets=new[]{"Telegram","Мятный","Лавандовый"}.Concat(AndroidWallpapers.Select(palette=>palette.Name)).ToArray();
+        var selected=Select(backgrounds,"Палитра обоев",presets,opts.WallpaperColor==null&&!opts.UseWallpaperImage?WallpaperPreset:-1);
+        var currentWallpaper=Txt("",13);
+        backgrounds.Children.Add(currentWallpaper);
+        var pattern=Toggle(backgrounds,"Показывать узор",false,enabled=>{opts.WallpaperPattern=enabled;Commit();});
+        void ShowWallpaper(){
+            bool photo=opts.UseWallpaperImage&&LoadWallpaperImage()!=null;
+            pattern.IsEnabled=!photo;
+            pattern.IsChecked=pattern.IsEnabled&&(opts.WallpaperPattern??DefaultWallpaperPattern);
+            currentWallpaper.Text=opts.UseWallpaperImage?(photo?"Фотография":"Фотография недоступна"):
+                opts.WallpaperColor is int color?$"Однотонный фон · #{color:X6}":"";
+            currentWallpaper.Visibility=ShowIf(currentWallpaper.Text.Length>0);
+        }
+        void CommitWallpaper(){
+            ShowWallpaper();
+            Commit();
+        }
+        selected.SelectionChanged+=(_,_)=>{
+            if(selected.SelectedIndex<0)return;
+            opts.Bubble=selected.SelectedIndex;
+            opts.WallpaperColor=null;
+            opts.UseWallpaperImage=false;
+            CommitWallpaper();
+        };
+        Row(backgrounds,Act("Выбрать цвет",()=>{
+            if(PickColor(opts.WallpaperColor??0xdbddbb) is not int color)return;
+            opts.WallpaperColor=color;
+            opts.UseWallpaperImage=false;
+            selected.SelectedIndex=-1;
+            CommitWallpaper();
+        }),Act("Выбрать фотографию",()=>{
+            var file=new Microsoft.Win32.OpenFileDialog{
+                Filter="Изображения (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp"
+            };
+            if(file.ShowDialog(owner)!=true)return;
+            try{
+                ImportWallpaperImage(file.FileName);
+            }catch(Exception error){
+                MessageBox.Show(owner,"Не удалось загрузить изображение. "+error.Message,"ZephyrGram");
+                return;
+            }
+            opts.WallpaperColor=null;
+            opts.UseWallpaperImage=true;
+            selected.SelectedIndex=-1;
+            CommitWallpaper();
+        }),Act("Сбросить фон",()=>{
+            opts.Bubble=0;
+            opts.WallpaperColor=null;
+            opts.UseWallpaperImage=false;
+            opts.WallpaperPattern=null;
+            if(selected.SelectedIndex!=0)selected.SelectedIndex=0;
+            else CommitWallpaper();
+        }));
+        ShowWallpaper();
+        PaintPreview();
+    }
+
     void Panel(int start){
         if(store==null)return;
         var w=Sheet(this,"Настройки · ZephyrGram");
@@ -244,16 +375,14 @@ public partial class Main {
             void Choice(Panel p,string label,string[] names,int value,Action<int> set)=>Select(p,label,names,value,n=>{set(n);SaveOptions();ApplyStyle();});
             void Update()=>ShowSection(index,scroll.VerticalOffset);
             if(index==0){
+                ChatAppearance(w,body);
                 var p=Card(body,"Внешний вид");
                 Choice(p,"Заголовок",new[]{"ZephyrGram","Моё имя","Telegram","Мой @username"},opts.TitleMode,x=>opts.TitleMode=x);
                 Choice(p,"Вкладки папок",new[]{"Заливка","Подчёркивание","Только текст"},opts.FolderStyle,x=>opts.FolderStyle=x);
                 Flag(p,"Счётчики непрочитанных чатов в папках",opts.FolderCounts,x=>opts.FolderCounts=x);
                 Choice(p,"Праздничное оформление",new[]{"По календарю","Всегда","Никогда"},opts.Holiday,x=>opts.Holiday=x);
                 Flag(p,"Снег в чате",opts.Snow,x=>opts.Snow=x);
-                Choice(p,"Фон диалога",new[]{"Telegram","Мятный","Лавандовый"},opts.Bubble,x=>opts.Bubble=x);
                 Choice(p,"Форма аватаров",new[]{"Круг","Скруглённый квадрат","Квадрат"},opts.Avatar==23?0:opts.Avatar==10?1:2,x=>opts.Avatar=new[]{23,10,0}[x]);
-                Choice(p,"Размер сообщений",new[]{"13","15","17","19","21"},(opts.FontSize-13)/2,x=>opts.FontSize=13+2*x);
-                Flag(p,"Скруглять сообщения",opts.Cards,x=>opts.Cards=x);
                 Flag(p,"Заголовок чата по центру",opts.Center,x=>opts.Center=x);
                 Flag(p,"Показывать ID чата",opts.ShowId,x=>opts.ShowId=x);
                 Flag(p,"Скрывать строку статуса",opts.NoStatus,x=>opts.NoStatus=x);

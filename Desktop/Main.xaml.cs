@@ -36,7 +36,7 @@ public partial class Main:Window {
             if(done)return;
             e.Cancel=true;
             if(closing)return;
-            closing=true;EndFeatures();StopVoice();EndCall();
+            closing=true;StopProxy();EndFeatures();StopVoice();EndCall();
             Hide();tray?.Dispose();td.Fire("close");
             await Task.WhenAny(Task.WhenAll(td.Done.Task,releasingAudio),Task.Delay(5000));
             done=true;
@@ -65,6 +65,7 @@ public partial class Main:Window {
                 try{Config.SelectProfile();config=Config.Load();}
                 catch(Exception error)when(error is CryptographicException or JsonException or InvalidDataException or IOException or UnauthorizedAccessException){unreadableProfile=true;}
             }
+            ReadRoute();
             td.Update+=Update;
             td.Update+=VoiceUpdate;
             td.Start();
@@ -94,6 +95,7 @@ public partial class Main:Window {
         for(int i=0;i<100&&phase=="WaitTdlibParameters";i++)await Task.Delay(50);
         if(phase!="WaitPhoneNumber")throw new Exception(phase);
         Capture("phone.png");
+        await ProxyTest();ScheduledTest();ProfilesTest();
         Auth(Obj("authorizationStateWaitOtherDeviceConfirmation",new{link="tg://login?token=sample"}));
         Capture("qr.png");
         me=99;users[2]="Тест";LoadFeatures(root);
@@ -110,7 +112,7 @@ public partial class Main:Window {
         await td.ReceiverStopped.Task.WaitAsync(TimeSpan.FromSeconds(4));
         await ProfileRecoveryTest(root,saved);
         Directory.Delete(root,true);
-        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, secret chats, voice codec, memory, call engine, shutdown OK");
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, proxy routing and rotation, scheduled options, account profiles, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, secret chats, voice codec, memory, call engine, shutdown OK");
         done=true;Close();
     }
     void Capture(string name,Window w=null){
@@ -134,6 +136,7 @@ public partial class Main:Window {
     async Task Run(Func<Task> action){try{await action();}catch(Exception ex){Error(ex);}}
     static void Browse(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
     void OpenApi(object sender,RoutedEventArgs e)=>Browse("https://my.telegram.org/apps");
+    void AccountsClick(object s,RoutedEventArgs e)=>OpenAccounts();
     void AuthKey(object sender,KeyEventArgs e){if(e.Key==Key.Enter&&Next.IsEnabled)Submit(null,null);}
     void ResetApi(object sender,RoutedEventArgs e){
         if(phase=="WaitTdlibParameters"){Setup();return;}
@@ -155,13 +158,16 @@ public partial class Main:Window {
         Prompt("Настройка Telegram API","Откройте API development tools и скопируйте данные своего приложения. Они хранятся на этом устройстве в зашифрованном виде.","API ID","API Hash");
         ApiSite.Visibility=Visibility.Visible;
     }
-    Task Parameters()=>SetParameters(td,Config.Root,config);
+    async Task Parameters(){
+        await SetParameters(td,Config.Root,config);
+        if(!test&&!closing)StartProxy();
+    }
     static async Task SetParameters(Td client,string root,Config config){
         Directory.CreateDirectory(root);
         await client.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
             use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.3"});
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.4"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");

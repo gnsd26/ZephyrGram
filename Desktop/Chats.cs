@@ -105,7 +105,10 @@ public partial class Main {
             case "updateCall":CallUpdate(u["call"]);return;
             case "updateNewCallSignalingData":CallSignal(u);return;
             case "updateAuthorizationState":Auth(u["authorization_state"]);return;
-            case "updateConnectionState":Network.Visibility=ShowIf(u["state"].Kind()!="connectionStateReady");Network.Text=u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"};return;
+            case "updateConnectionState":
+                ConnectionChanged(u["state"].Kind());
+                Network.Visibility=ShowIf(!online);
+                Network.Text=u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateConnectingToProxy"=>"Подключение к прокси…","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"};return;
             case "updateUserStatus":Presence(u.N("user_id"),u["status"]);return;
             case "updateUser":var user=u["user"];if(user["type"].Kind()=="userTypeBot")bots.Add(user.N("id"));users[user.N("id")]=(user.S("first_name")+" "+user.S("last_name")).Trim();handles[user.N("id")]=user["usernames"].A("active_usernames").FirstOrDefault()?.ToString()??"";Presence(user.N("id"),user["status"]);return;
             case "updateChatFolders":
@@ -136,6 +139,7 @@ public partial class Main {
                 c.Last=u["last_message"];SetPositions(c,u);break;
             case "updateNewMessage":case "updateMessageSendSucceeded":case "updateMessageSendFailed":
                 var m=u["message"];long chat=m.N("chat_id");
+                if(m["scheduling_state"]!=null)return;
                 if(u.Kind()=="updateNewMessage"){Remember(m);OnIncoming(m);}
                 if(chat==current&&current!=0&&!searching){
                     bool follow=History.ScrollableHeight-History.VerticalOffset<90||m.B("is_outgoing");
