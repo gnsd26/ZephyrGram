@@ -1,0 +1,8 @@
+bin/
+obj/
+out/
+selftest-*.txt
+setup.png
+chat.png
+qr.png
+phone.png

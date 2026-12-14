@@ -1,0 +1,181 @@
+using Forms=System.Windows.Forms;
+using System.Globalization;
+namespace Zephyr;
+public partial class Main {
+    sealed class Chat {
+        public long Id,Order,ArchiveOrder,LastRead,User;
+        public bool Pinned;
+        public string Title{get;set;}="";
+        public string Type="";
+        public int Unread{get;set;}
+        public bool Muted,Protected;
+        public Visibility Badge=>ShowIf(Unread>0);
+        public string Color=>new[]{"#188B99","#487CD4","#7860C2","#AC5081","#327F6F","#BF673A"}[Math.Abs(Id)%6];
+        public string Initial=>Title.Length==0?"?":StringInfo.GetNextTextElement(Title).ToUpperInvariant();
+        public ImageSource Avatar{get;set;}
+        public JsonNode Last;
+        public string Preview=>Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
+        public string Time=>Last==null?"":Stamp(Last);
+    }
+    static string Stamp(JsonNode m,bool full=false){
+        var time=DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime;
+        return time.ToString(time.Date==DateTime.Today?"HH:mm":full?"dd.MM.yy HH:mm":"dd.MM");
+    }
+    static string Summary(JsonNode c){
+        if(c==null)return "";
+        var text=c.Kind() switch {
+            "messageText"=>c["text"].S("text"),"messagePhoto"=>"Фотография","messageDocument"=>c["document"].S("file_name"),
+            "messageVoiceNote"=>"Голосовое сообщение","messageVideoNote"=>"Видеосообщение","messageVideo"=>"Видео",
+            "messageAudio"=>"Аудио · "+c["audio"].S("title"),"messageSticker"=>c["sticker"].S("emoji")+" Стикер",
+            "messagePoll"=>"Опрос · "+c["poll"]?["question"].S("text"),"messageAnimation"=>"GIF",
+            "messageContact"=>"Контакт · "+c["contact"].S("first_name"),"messageLocation"=>"Местоположение",
+            "messageCall"=>"Звонок","messagePinMessage"=>"Закреплённое сообщение","messageChatAddMembers"=>"Добавлены участники",
+            "messageChatDeleteMember"=>"Участник покинул чат",_=>"Служебное сообщение или неподдерживаемое вложение"
+        };
+        var caption=c["caption"].S("text");
+        return text+(caption.Length==0?"":"\n"+caption);
+    }
+    readonly Dictionary<long,Chat> chats=new();
+    readonly Dictionary<long,string> users=new();
+    readonly Dictionary<long,string> drafts=new();
+    readonly Dictionary<long,long> avatars=new();
+    readonly HashSet<long> contacts=new();
+    readonly DispatcherTimer refresh=new(){Interval=TimeSpan.FromMilliseconds(160)};
+    long current,me;
+    bool listingContacts,archive,ghost,notify,refreshing;
+    string Prefs=>Path.Combine(Config.Root,"options.json");
+    void SavePrefs()=>File.WriteAllText(Prefs,JsonSerializer.Serialize(new{ghost,notify}));
+    void InitChats(){
+        if(File.Exists(Prefs)){
+            try{var data=JsonNode.Parse(File.ReadAllText(Prefs));ghost=data.B("ghost");notify=data.B("notify");}catch{}
+        }
+        tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath),Text="ZephyrGram",Visible=true};
+        tray.DoubleClick+=(_,_)=>{Show();WindowState=WindowState.Normal;Activate();};
+        refresh.Tick+=(_,_)=>{refresh.Stop();ListChats();};
+        AllChats(null,null);
+        td.Fire("setOption",new {name="online",value=Obj("optionValueBoolean",new {value=true})});
+        _=Run(async()=>{me=(await td.Ask("getMe")).N("id");});
+        LoadMore(null,null);
+    }
+    void Change(){if(ready&&!refresh.IsEnabled)refresh.Start();}
+    void Position(Chat c,JsonNode p){
+        if(p?["list"].Kind()=="chatListMain"){c.Order=p.N("order");c.Pinned=p.B("is_pinned");}
+        if(p?["list"].Kind()=="chatListArchive")c.ArchiveOrder=p.N("order");
+    }
+    Chat StoreChat(JsonNode data){
+        long id=data.N("id");
+        if(!chats.TryGetValue(id,out Chat c))chats[id]=c=new Chat{Id=id};
+        c.Title=data.S("title");c.User=data["type"].N("user_id");c.Muted=data["notification_settings"].N("mute_for")>0;
+        c.Protected=data.B("has_protected_content");c.Last=data["last_message"];c.Unread=(int)data.N("unread_count");
+        c.LastRead=data.N("last_read_outbox_message_id");
+        c.Type=data["type"].Kind() switch{"chatTypePrivate"=>"Личный чат","chatTypeSupergroup" when data["type"].B("is_channel")=>"Канал",_=>"Группа"};
+        foreach(var p in data.A("positions"))Position(c,p);
+        Avatar(c,data["photo"]?["small"]);Change();return c;
+    }
+    void Avatar(Chat c,JsonNode file){
+        if(file==null)return;
+        if(file["local"].B("is_downloading_completed")){
+            try{c.Avatar=Picture(File.ReadAllBytes(file["local"].S("path")),96);}catch{}
+        }else if(c.Order>0&&avatars.Count<120&&c.Avatar==null){
+            avatars[file.N("id")]=c.Id;td.Fire("downloadFile",new {file_id=file.N("id"),priority=1});
+        }
+    }
+    void Update(JsonNode u){
+        var id=u.N("chat_id");
+        chats.TryGetValue(id,out var c);
+        switch(u.Kind()){
+            case "updateAuthorizationState":Auth(u["authorization_state"]);return;
+            case "updateConnectionState":Network.Text=u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"};return;
+            case "updateUser":var user=u["user"];users[user.N("id")]=(user.S("first_name")+" "+user.S("last_name")).Trim();return;
+            case "updateNewChat":StoreChat(u["chat"]);return;
+            case "updateFile":
+                var file=u["file"];
+                if(file["local"].B("is_downloading_completed")&&avatars.Remove(file.N("id"),out long owner)&&chats.TryGetValue(owner,out Chat ch)){Avatar(ch,file);Change();}
+                return;
+            case "updateChatPosition" when c!=null:Position(c,u["position"]);break;
+            case "updateChatPhoto" when c!=null:c.Avatar=null;Avatar(c,u["photo"]?["small"]);break;
+            case "updateChatTitle" when c!=null:c.Title=u.S("title");if(current==id)ChatName.Text=c.Title;break;
+            case "updateChatReadInbox" when c!=null:c.Unread=(int)u.N("unread_count");break;
+            case "updateChatReadOutbox" when c!=null:c.LastRead=u.N("last_read_outbox_message_id");if(id==current)Draw(false);break;
+            case "updateChatNotificationSettings" when c!=null:c.Muted=u["notification_settings"].N("mute_for")>0;break;
+            case "updateChatLastMessage" when c!=null:
+                c.Last=u["last_message"];c.Order=c.ArchiveOrder=0;foreach(var p in u.A("positions"))Position(c,p);break;
+            case "updateNewMessage":case "updateMessageSendSucceeded":case "updateMessageSendFailed":
+                var m=u["message"];long chat=m.N("chat_id");
+                if(chat==current&&current!=0&&!searching){
+                    bool follow=History.ScrollableHeight-History.VerticalOffset<90||m.B("is_outgoing");
+                    messages.Remove(u.N("old_message_id"));messages[m.N("id")]=m;Draw(follow);
+                }
+                if(u.Kind()=="updateMessageSendFailed")Say("Не отправлено · "+u["error"].S("message"));
+                if(ready&&notify&&!m.B("is_outgoing")&&(!IsActive||chat!=current)&&chats.TryGetValue(chat,out var sender)&&!sender.Muted)
+                    tray?.ShowBalloonTip(3500,sender.Title,"Новое сообщение",Forms.ToolTipIcon.Info);
+                return;
+            case "updateDeleteMessages" when id==current&&!u.B("from_cache"):
+                foreach(var n in u.A("message_ids"))messages.Remove(n.GetValue<long>());Draw(false);return;
+            case "updateMessageContent" when id==current:
+                if(messages.TryGetValue(u.N("message_id"),out var msg)){msg["content"]=u["new_content"].DeepClone();Draw(false);}return;
+            case "updateMessageInteractionInfo" when id==current:
+                if(messages.TryGetValue(u.N("message_id"),out var reaction)){reaction["interaction_info"]=u["interaction_info"]?.DeepClone();Draw(false);}return;
+            case "updateMessageEdited" when id==current:
+                if(messages.TryGetValue(u.N("message_id"),out var edit)){edit["edit_date"]=u.N("edit_date");Draw(false);}return;
+            case "updateChatAction" when id==current:
+                if(u["action"].Kind()=="chatActionTyping")Typing(id);else Sub();return;
+            default:return;
+        }
+        Change();
+    }
+    void Filter(object s,TextChangedEventArgs e){if(Chats!=null)ListChats();}
+    void ListChats(){
+        refreshing=true;
+        var list=chats.Values.Where(c=>(listingContacts?contacts.Contains(c.User):archive?c.ArchiveOrder>0:c.Order>0||c.Id==current)
+            &&c.Title.Contains(Query.Text.Trim(),StringComparison.OrdinalIgnoreCase)).OrderByDescending(c=>archive?c.ArchiveOrder:c.Order).ThenBy(c=>c.Title).ToList();
+        Chats.ItemsSource=list;Chats.SelectedItem=list.FirstOrDefault(c=>c.Id==current);refreshing=false;
+    }
+    async void LoadMore(object s,RoutedEventArgs e){
+        More.IsEnabled=false;
+        try{await td.Ask("loadChats",new {chat_list=Obj(archive?"chatListArchive":"chatListMain"),limit=100});}
+        catch(IOException ex)when(ex.Message.Contains("Not Found",StringComparison.OrdinalIgnoreCase)){More.Visibility=Visibility.Collapsed;}
+        catch(Exception ex){Error(ex);}
+        finally{More.IsEnabled=true;ListChats();}
+    }
+    void Tabs(bool book){
+        listingContacts=book;archive=false;All.Content="Чаты";More.Visibility=ShowIf(!book);
+        All.Background=book?Brushes.Transparent:(Brush)new BrushConverter().ConvertFrom("#EAF2FF");
+        Book.Background=book?(Brush)new BrushConverter().ConvertFrom("#EAF2FF"):Brushes.Transparent;
+        Query.Clear();ListChats();
+    }
+    void AllChats(object s,RoutedEventArgs e)=>Tabs(false);
+    void Archive(){
+        Tabs(false);archive=true;All.Content="← Чаты";ListChats();LoadMore(null,null);
+    }
+    async void Contacts(object s,RoutedEventArgs e)=>await Run(async()=>{
+        Tabs(true);var ids=(await td.Ask("getContacts")).A("user_ids");
+        contacts.Clear();
+        foreach(var i in ids){
+            long uid=i.GetValue<long>();contacts.Add(uid);
+            if(!chats.Values.Any(c=>c.User==uid))td.Fire("createPrivateChat",new {user_id=uid,force=false});
+        }
+        ListChats();if(ids.Count==0)Say("Список контактов пуст");
+    });
+    async void Saved(object s,RoutedEventArgs e)=>await Run(async()=>{
+        if(me==0)me=(await td.Ask("getMe")).N("id");
+        var chat=await td.Ask("createPrivateChat",new{user_id=me,force=true});Tabs(false);Open(StoreChat(chat));
+    });
+    void QueryKey(object s,KeyEventArgs e){if(e.Key==Key.Enter)FindPublic(null,null);}
+    async void FindPublic(object s,RoutedEventArgs e)=>await Run(async()=>{
+        string name=Query.Text.Trim().TrimStart('@');
+        if(name.Length==0){Say("Введите имя пользователя или канала");return;}
+        var data=await td.Ask("searchPublicChat",new {username=name});Tabs(false);Open(StoreChat(data));
+    });
+    void Choose(object s,SelectionChangedEventArgs e){if(!refreshing&&Chats.SelectedItem is Chat c)Open(c);}
+    void Sub(){
+        if(chats.TryGetValue(current,out var c))Subtitle.Text=c.Type+(ghost?"   ·   Автопрочтение выключено":"");
+        Read.Visibility=ShowIf(ghost);
+    }
+    void Open(Chat c){
+        if(current!=0){td.Fire("closeChat",new {chat_id=current});drafts[current]=editId==0?Compose.Text:"";}
+        current=c.Id;Compose.Text=drafts.GetValueOrDefault(current,"");Compose.CaretIndex=Compose.Text.Length;
+        ChatName.Text=c.Title;Sub();CancelContext(null,null);Empty.Visibility=Visibility.Collapsed;Conversation.Visibility=Visibility.Visible;
+        InChat.Clear();SearchBar.Visibility=Visibility.Collapsed;td.Fire("openChat",new {chat_id=current});ListChats();HistoryStart(false);Compose.Focus();
+    }
+}

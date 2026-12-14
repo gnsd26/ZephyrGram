@@ -4,7 +4,9 @@
 
 Features are inspired by [AyuGram](https://github.com/AyuGram), but they are re-implemented from scratch. AyuGram's Android sources are not used.
 
-> **Status: early work.** All features below compile, and a debug APK has been built. **None of it has been tested on a device yet**. Expect bugs.
+> **0.2.11 · [Release notes](RELEASE-0.2.11.md) · [Native Windows x64 client](Desktop/README.md)**
+>
+> Android signing changed in 0.2.11. Save local data and check account access before removing older builds. Both platforms prompt for your own Telegram API ID and hash on first use.
 
 Package id: `org.zephyrgram.messenger`
 
@@ -48,7 +50,7 @@ Telegram's own Google/Firebase API keys and release keystore were removed from t
 
 No API keys and no prebuilt binaries are in this repository.
 
-You need your own Telegram API credentials from https://my.telegram.org. Pass them as environment variables `TG_API_ID` and `TG_API_HASH`, as Gradle properties, or in `local.properties` (git-ignored; the Windows helper writes it). Never commit them. The build fails without them.
+For interactive setup, set both `TG_API_ID` and `TG_API_HASH` to the literal `ON_DEVICE`. Users enter their own values from https://my.telegram.org/apps before login. For a private build, you may supply your own pair through the environment, Gradle properties or local.properties. Never commit your credentials.
 
 Requirements: JDK 17+ and Android SDK packages `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.2.12479018` and `cmake;3.22.1`. Linux, or any machine with JDK 17+.
 
@@ -60,11 +62,11 @@ Requirements: JDK 17+ and Android SDK packages `platforms;android-36`, `build-to
 
 2. Install the Android SDK packages listed above and set `ANDROID_HOME`.
 
-3. Export your credentials.
+3. Select on-device setup.
 
    ```bash
-   export TG_API_ID=<your api_id>
-   export TG_API_HASH=<your api_hash>
+   export TG_API_ID=ON_DEVICE
+   export TG_API_HASH=ON_DEVICE
    ```
 
 4. Build. Debug builds are signed with the default Android debug keystore. For `assembleRelease`, point the build at your own keystore through `ZEPHYR_KEYSTORE` (path), `ZEPHYR_KEYSTORE_PASSWORD`, `ZEPHYR_KEY_ALIAS` and `ZEPHYR_KEY_PASSWORD`; without them the release APK is unsigned. Never commit the keystore.
@@ -130,8 +132,8 @@ Required repository secrets (Settings > Secrets and variables > Actions):
 | `ZEPHYR_KEYSTORE_PASSWORD` | keystore password |
 | `ZEPHYR_KEY_ALIAS` | key alias |
 | `ZEPHYR_KEY_PASSWORD` | key password |
-| `TG_API_ID` | Telegram api_id |
-| `TG_API_HASH` | Telegram api_hash |
+| `TG_API_ID` | `ON_DEVICE` or private Telegram api_id |
+| `TG_API_HASH` | `ON_DEVICE` or private Telegram api_hash |
 
 Set every secret **without a trailing newline**, otherwise the value is corrupted (a bad keystore or API credential). Set from a file or pipe with the exact bytes, for example `gh secret set ZEPHYR_KEYSTORE_PASSWORD < password.txt` (make sure the file has no final newline, e.g. write it with `printf %s`), and `base64 -w0 zephyr.jks | gh secret set ZEPHYR_KEYSTORE_BASE64`. Do not use `echo`, which appends a newline. Check with `gh secret list`.
 

@@ -1,0 +1,202 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Threading;
+using QRCoder;
+using Forms=System.Windows.Forms;
+
+namespace Zephyr;
+public partial class Main:Window {
+    readonly Td td=new();
+    Mutex mutex;
+    Config config;
+    string phase="";
+    bool ready,closing,done,reset;
+    int toastId;
+    readonly bool test=Environment.GetCommandLineArgs().Contains("--self-test");
+    Forms.NotifyIcon tray;
+    public Main(){
+        InitializeComponent();
+        if(test){IsHitTestVisible=false;ShowInTaskbar=false;ShowActivated=false;WindowStartupLocation=WindowStartupLocation.Manual;Left=-30000;Top=-30000;}
+        Compose.TextChanged+=(_,_)=>Placeholder.Visibility=ShowIf(Compose.Text.Length==0);
+        History.ScrollChanged+=(_,_)=>ReadVisible();
+        PreviewKeyDown+=(_,e)=>{
+            if(!ready||Keyboard.Modifiers!=ModifierKeys.Control)return;
+            if(e.Key==Key.K){Query.Focus();Query.SelectAll();e.Handled=true;}
+            if(e.Key==Key.F&&current!=0){SearchInChat(null,null);e.Handled=true;}
+        };
+        Loaded+=Start;
+        Closing+=async (_,e)=>{
+            if(done)return;
+            e.Cancel=true;
+            if(closing)return;
+            closing=true;
+            Hide();tray?.Dispose();td.Fire("close");
+            await Task.WhenAny(td.Done.Task,Task.Delay(5000));
+            done=true;
+            if(reset){
+                mutex?.ReleaseMutex();mutex?.Dispose();
+                Process.Start(new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Arguments="--configure"});
+            }
+            Close();
+        };
+        Activated+=(_,_)=>ReadVisible();
+        Dispatcher.UnhandledException+=(_,e)=>{e.Handled=true;Error(e.Exception);};
+    }
+    async void Start(object sender,RoutedEventArgs e){
+        Loaded-=Start;
+        try {
+            if(!test){
+                mutex=new Mutex(true,@"Local\ZephyrGram.Windows.0_2",out bool first);
+                if(!first){MessageBox.Show("ZephyrGram уже открыт.");done=true;Close();return;}
+                config=Config.Load();
+            }
+            td.Update+=Update;
+            td.Start();
+            if(test)await SelfTest();
+        }catch(Exception ex){
+            if(test){File.WriteAllText("selftest-error.txt",ex.ToString());Environment.Exit(1);}
+            Heading.Text="Не удалось запустить";Problem.Text=ex.Message;
+        }
+    }
+    async Task SelfTest(){
+        td.Update+=n=>{if(n.Kind()=="updateAuthorizationState")File.AppendAllText("selftest-states.txt",n["authorization_state"].Kind()+"\n");};
+        var v=await td.Ask("getOption",new {name="version"});
+        if(!v.S("value").StartsWith("1.8.")||phase!="WaitTdlibParameters")throw new Exception(v.ToJsonString()+" "+phase);
+        Capture("setup.png");
+        td.Fire("setNetworkType",new {type=Obj("networkTypeNone")});
+        var root=Path.Combine(Path.GetTempPath(),"ZephyrGram-test-"+Guid.NewGuid().ToString("N"));
+        config=new Config(10001,new string('0',32),RandomNumberGenerator.GetBytes(32));
+        await Parameters(root);
+        for(int i=0;i<100&&phase=="WaitTdlibParameters";i++)await Task.Delay(50);
+        if(phase!="WaitPhoneNumber")throw new Exception(phase);
+        Capture("phone.png");
+        Auth(Obj("authorizationStateWaitOtherDeviceConfirmation",new{link="tg://login?token=sample"}));
+        Capture("qr.png");
+        SampleChat();
+        await Task.Delay(350);
+        Capture("chat.png");
+        td.Fire("close");await td.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Directory.Delete(root,true);
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib parameters, phone, QR, chats, shutdown OK");
+        done=true;Close();
+    }
+    void Capture(string name){
+        UpdateLayout();
+        var img=new RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
+        img.Render(this);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(img));
+        using var s=File.Create(name);png.Save(s);
+    }
+    async void Say(string text){
+        var ticket=++toastId;Notice.Text=text;Toast.Visibility=Visibility.Visible;
+        await Task.Delay(4700);
+        if(toastId==ticket)Toast.Visibility=Visibility.Collapsed;
+    }
+    void Error(Exception e){
+        if(closing||e is TaskCanceledException)return;
+        var msg=e is TimeoutException?"Сервер не ответил. Проверьте подключение.":e.Message;
+        if(!ready){Problem.Text=msg;Next.IsEnabled=Alt.IsEnabled=true;}
+        else Say(msg);
+    }
+    async Task Run(Func<Task> action){try{await action();}catch(Exception ex){Error(ex);}}
+    static void Browse(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+    void OpenApi(object sender,RoutedEventArgs e)=>Browse("https://my.telegram.org/apps");
+    void AuthKey(object sender,KeyEventArgs e){if(e.Key==Key.Enter&&Next.IsEnabled)Submit(null,null);}
+    void ResetApi(object sender,RoutedEventArgs e){
+        if(phase=="WaitTdlibParameters"){Setup();return;}
+        reset=true;Close();
+    }
+    void Prompt(string title,string hint,string label="",string secret="",string alt=""){
+        Heading.Text=title;Hint.Text=hint;Input.Clear();Secret.Clear();Problem.Text="";
+        InputBlock.Visibility=ShowIf(label!="");PassBlock.Visibility=ShowIf(secret!="");
+        Next.Visibility=ShowIf(label!=""||secret!="");Next.IsEnabled=Alt.IsEnabled=true;
+        Label.Text=label;PassLabel.Text=secret;
+        Alt.Content=alt;Alt.Visibility=ShowIf(alt!="");
+        Qr.Visibility=ApiSite.Visibility=Visibility.Collapsed;
+        Reset.Visibility=ShowIf(phase!="WaitTdlibParameters"&&!closing);
+        if(label!="")Input.Focus();else if(secret!="")Secret.Focus();
+    }
+    void Setup(){
+        Prompt("Настройка Telegram API","Получите данные своего приложения в API development tools. Windows защитит их в вашем профиле.","API ID","API Hash");
+        ApiSite.Visibility=Visibility.Visible;
+    }
+    Task Parameters()=>Parameters(Config.Root);
+    async Task Parameters(string root){
+        Directory.CreateDirectory(root);
+        await td.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
+            database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
+            use_secret_chats=false,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.11"});
+    }
+    async void Auth(JsonNode state){
+        phase=state.Kind().Replace("authorizationState","");
+        if(closing)return;
+        ready=phase=="Ready";
+        Gate.Visibility=ShowIf(!ready);Shell.Visibility=ShowIf(ready);
+        switch(phase){
+            case "WaitTdlibParameters":
+                Setup();
+                if(!test&&config!=null&&!Environment.GetCommandLineArgs().Contains("--configure")){
+                    Next.IsEnabled=false;await Run(Parameters);
+                }break;
+            case "WaitPhoneNumber":Prompt("Вход в Telegram","Введите номер в международном формате или используйте уже подключённый телефон.","Номер телефона","","Войти по QR-коду");Input.Text="+";Input.CaretIndex=1;break;
+            case "WaitOtherDeviceConfirmation":
+                Prompt("Вход по QR-коду","На телефоне откройте Telegram → Настройки → Устройства → Подключить устройство.","","","Войти по телефону");
+                using(var code=QRCodeGenerator.GenerateQrCode(state.S("link"),QRCodeGenerator.ECCLevel.M))
+                using(var qr=new PngByteQRCode(code)){Qr.Source=Picture(qr.GetGraphic(7));Qr.Visibility=Visibility.Visible;}
+                break;
+            case "WaitCode":Prompt("Подтверждение","Проверьте сообщения Telegram или SMS.","Код входа","","Отправить код повторно");break;
+            case "WaitPassword":Prompt("Облачный пароль","Подсказка: "+state.S("password_hint"),"","Пароль двухэтапной проверки");break;
+            case "WaitEmailAddress":Prompt("Почта для входа","Telegram запрашивает адрес электронной почты.","Электронная почта");break;
+            case "WaitEmailCode":Prompt("Проверьте почту","Введите полученный по электронной почте код.","Код");break;
+            case "WaitRegistration":Prompt("Нужен аккаунт","Зарегистрируйтесь в официальном приложении Telegram, затем повторите вход.");break;
+            case "Ready":
+                if(test)break;
+                InitChats();break;
+            case "Closed":if(!test){done=true;tray?.Dispose();Close();}break;
+            case "LoggingOut":case "Closing":Prompt("Завершение сеанса","");break;
+            default:Prompt("Дополнительная проверка","Завершите вход в официальном приложении Telegram и повторите попытку.");break;
+        }
+    }
+    async void Alternative(object sender,RoutedEventArgs e){
+        if(phase=="WaitOtherDeviceConfirmation"){Prompt("Вход в Telegram","Введите номер в международном формате.","Номер телефона","","Войти по QR-коду");phase="WaitPhoneNumber";return;}
+        Alt.IsEnabled=false;
+        await Run(async()=>{if(phase=="WaitCode")await td.Ask("resendAuthenticationCode");else await td.Ask("requestQrCodeAuthentication",new {other_user_ids=Array.Empty<long>()});});
+        Alt.IsEnabled=true;
+    }
+    async void Submit(object sender,RoutedEventArgs e){
+        if(!Next.IsEnabled||Next.Visibility!=Visibility.Visible)return;
+        Next.IsEnabled=false;Problem.Text="";
+        string value=Input.Text.Trim(),password=Secret.Password;
+        await Run(async()=>{
+            switch(phase){
+                case "WaitTdlibParameters":
+                    if(!int.TryParse(value,out int id)||id<=0||!Regex.IsMatch(password.Trim(),"^[0-9a-fA-F]{32}$"))throw new Exception("Проверьте API ID и 32 символа API Hash.");
+                    config=new(id,password.Trim().ToLowerInvariant(),config?.Key??RandomNumberGenerator.GetBytes(32));
+                    config.Save();Secret.Clear();await Parameters();break;
+                case "WaitPhoneNumber":await td.Ask("setAuthenticationPhoneNumber",new {phone_number=value});break;
+                case "WaitCode":await td.Ask("checkAuthenticationCode",new {code=value});break;
+                case "WaitPassword":Secret.Clear();await td.Ask("checkAuthenticationPassword",new {password});break;
+                case "WaitEmailAddress":await td.Ask("setAuthenticationEmailAddress",new {email_address=value});break;
+                case "WaitEmailCode":await td.Ask("checkAuthenticationEmailCode",new {code=Obj("emailAddressAuthenticationCode",new {code=value})});break;
+            }
+        });
+        Next.IsEnabled=true;
+    }
+    void Settings(object sender,RoutedEventArgs e){
+        var menu=new ContextMenu();
+        void Item(string label,Action action){var i=new MenuItem{Header=label};i.Click+=(_,_)=>action();menu.Items.Add(i);}
+        Item(archive?"К списку чатов":"Архив",()=>{if(archive)Tabs(false);else Archive();});
+        if(chats.TryGetValue(current,out var c)){
+            if(c.Order>0)Item(c.Pinned?"Открепить чат":"Закрепить чат",async()=>await Run(()=>td.Ask("toggleChatIsPinned",new{chat_list=Obj("chatListMain"),chat_id=c.Id,is_pinned=!c.Pinned})));
+            Item(c.ArchiveOrder>0?"Вернуть из архива":"Убрать чат в архив",async()=>await Run(()=>td.Ask("addChatToList",new{chat_id=c.Id,chat_list=Obj(c.ArchiveOrder>0?"chatListMain":"chatListArchive")})));
+            menu.Items.Add(new Separator());
+        }
+        Item((ghost?"✓ ":"")+"Не отправлять отметки о прочтении",()=>{ghost=!ghost;SavePrefs();Sub();Say(ghost?"Автопрочтение отключено":"Автопрочтение включено");});
+        Item((notify?"✓ ":"")+"Уведомления Windows",()=>{notify=!notify;SavePrefs();});
+        Item("Скачать обновления",()=>Browse("https://github.com/gnsd26/ZephyrGram/releases"));
+        Item("О приложении",()=>{using var reader=new StreamReader(typeof(Main).Assembly.GetManifestResourceStream("ZephyrGram.ThirdParty.txt"));new Window{Title="ZephyrGram 0.2.11 · TDLib",Owner=this,Width=580,Height=440,Content=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=reader.ReadToEnd()}}.ShowDialog();});
+        Item("Выйти из аккаунта",async()=>{if(MessageBox.Show(this,"Завершить сеанс на этом компьютере?","ZephyrGram",MessageBoxButton.YesNo)==MessageBoxResult.Yes)await Run(()=>td.Ask("logOut"));});
+        menu.PlacementTarget=(Button)sender;menu.IsOpen=true;
+    }
+}

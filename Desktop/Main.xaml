@@ -1,0 +1,90 @@
+<Window x:Class="Zephyr.Main" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ZephyrGram" Width="1120" Height="760" MinHeight="570" MinWidth="830" FontFamily="Segoe UI" Foreground="{StaticResource Ink}" FontSize="15" WindowStartupLocation="CenterScreen" Background="#ECF3FA" UseLayoutRounding="True">
+ <Grid>
+  <Grid x:Name="Shell" Visibility="Collapsed">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="324"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border Background="White" BorderBrush="#DBE6F1" BorderThickness="0,0,1,0">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top" Margin="14,16,14,6">
+      <DockPanel Margin="4,0,0,16">
+       <Button DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" Content="&#xE713;" ToolTip="Настройки" Click="Settings"/>
+       <Image Source="Zephyr.png" Width="36" Height="36" Margin="0,0,10,0"/>
+       <StackPanel><TextBlock Text="ZephyrGram" FontWeight="Bold" FontSize="18"/><TextBlock x:Name="Network" Foreground="{StaticResource Muted}" FontSize="12" Text="Подключение…"/></StackPanel>
+      </DockPanel>
+      <Border CornerRadius="11" Background="#F0F5FA"><DockPanel>
+       <Button DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" Content="&#xE721;" ToolTip="Найти по @имени" Click="FindPublic"/>
+       <Grid><TextBlock Text="Поиск чатов или @имя" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{StaticResource Muted}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=Query}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+       <TextBox Name="Query" TextChanged="Filter" KeyDown="QueryKey"/></Grid>
+      </DockPanel></Border>
+      <UniformGrid Rows="1" Margin="0,10,0,2"><Button Name="All" Content="Чаты" Click="AllChats" Padding="4,7"/><Button Name="Book" Content="Контакты" Margin="4,0" Click="Contacts" Padding="4,7"/><Button Content="Избранное" Click="Saved" Padding="4,7"/></UniformGrid>
+     </StackPanel>
+     <Button DockPanel.Dock="Bottom" Margin="12,6,12,12" Name="More" Content="Ещё чаты" Click="LoadMore"/>
+     <ListBox Name="Chats" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Choose" HorizontalContentAlignment="Stretch">
+      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Border x:Name="Tile" CornerRadius="12" Background="Transparent" Margin="7,1" Padding="10,10"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#F2F7FC"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="#DDEEFF"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+      <ListBox.ItemTemplate><DataTemplate>
+       <DockPanel>
+        <Grid Width="46" Height="46" Margin="0,0,11,0"><Ellipse Fill="{Binding Color}"/><TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="White" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/><Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse></Grid>
+        <StackPanel DockPanel.Dock="Right" Margin="5,0,0,0"><TextBlock Text="{Binding Time}" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/><Border Background="#1876DC" CornerRadius="12" Padding="7,1" Margin="0,5,0,0" Visibility="{Binding Badge}" HorizontalAlignment="Right"><TextBlock Text="{Binding Unread}" Foreground="White" FontSize="12"/></Border></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Margin="0,4,0,0" Text="{Binding Preview}" Foreground="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/></StackPanel>
+       </DockPanel>
+      </DataTemplate></ListBox.ItemTemplate>
+     </ListBox>
+    </DockPanel>
+   </Border>
+   <TextBlock Name="Empty" Grid.Column="1" Text="Выберите чат" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+   <DockPanel Name="Conversation" Grid.Column="1" Visibility="Collapsed">
+    <Border DockPanel.Dock="Top" Background="White" Padding="20,14">
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Поиск" Click="SearchInChat"/>
+      <Button DockPanel.Dock="Right" Margin="0,0,8,0" Name="Read" Content="Прочитать" Click="MarkRead"/>
+      <StackPanel VerticalAlignment="Center"><TextBlock Name="ChatName" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="Subtitle" FontSize="12" Foreground="{StaticResource Muted}"/></StackPanel>
+     </DockPanel>
+    </Border>
+    <DockPanel Name="SearchBar" Visibility="Collapsed" Background="White" DockPanel.Dock="Top" LastChildFill="True">
+     <Button DockPanel.Dock="Right" Content="Закрыть" Click="EndSearch"/><Button DockPanel.Dock="Right" Content="Найти" Click="RunSearch" Margin="6,0"/><TextBox Name="InChat" Margin="12,0" KeyDown="InChatKey"/>
+    </DockPanel>
+    <Border Background="White" Margin="16,8,16,15" Padding="8" CornerRadius="17" DockPanel.Dock="Bottom">
+     <StackPanel>
+      <DockPanel Name="ContextBar" Visibility="Collapsed"><Button DockPanel.Dock="Right" Content="×" Click="CancelContext"/><TextBlock Name="ContextLabel" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}" Margin="12,6"/></DockPanel>
+      <DockPanel>
+       <Button FontFamily="Segoe MDL2 Assets" Content="&#xE723;" FontSize="18" ToolTip="Прикрепить файл" Click="Attach" VerticalAlignment="Bottom" Height="42"/>
+       <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" FontFamily="Segoe MDL2 Assets" FontSize="18" Content="&#xE724;" ToolTip="Отправить" Click="Send" Height="42" VerticalAlignment="Bottom"/>
+       <Grid>
+        <TextBlock Name="Placeholder" Text="Сообщение" Foreground="{StaticResource Muted}" Margin="16,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <TextBox Name="Compose" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="42" MaxHeight="135" VerticalScrollBarVisibility="Auto" PreviewKeyDown="Enter" Margin="4,0" AutomationProperties.Name="Сообщение"/>
+       </Grid>
+      </DockPanel>
+     </StackPanel>
+    </Border>
+    <ScrollViewer Name="History" VerticalScrollBarVisibility="Auto" Padding="18,8"><StackPanel>
+      <Button Name="Earlier" Content="Загрузить предыдущие" HorizontalAlignment="Center" Click="LoadEarlier" Margin="0,5,0,10"/>
+      <StackPanel Name="Bubbles"/>
+    </StackPanel></ScrollViewer>
+   </DockPanel>
+  </Grid>
+  <Grid Name="Gate">
+   <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E9F6FF"/><GradientStop Color="#D9E7FF" Offset=".55"/><GradientStop Color="#E7F7F1" Offset="1"/></LinearGradientBrush></Grid.Background>
+   <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Background="White" Width="424" VerticalAlignment="Center" Padding="36,32" CornerRadius="24" Margin="0,30">
+    <Border.Effect><DropShadowEffect BlurRadius="34" ShadowDepth="8" Opacity=".12" Color="#2E577C"/></Border.Effect>
+    <StackPanel>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Image Source="Zephyr.png" Width="40" Height="40" Margin="0,0,10,0"/><TextBlock Text="ZephyrGram" FontWeight="Bold" FontSize="22" VerticalAlignment="Center"/></StackPanel>
+     <TextBlock Name="Heading" Text="Подключение…" HorizontalAlignment="Center" FontSize="24" Margin="0,24,0,10" FontWeight="SemiBold"/>
+     <TextBlock Name="Hint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" TextAlignment="Center" LineHeight="22"/>
+     <Image Name="Qr" Width="232" Height="232" Visibility="Collapsed" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+     <Button Name="ApiSite" Content="my.telegram.org/apps  ↗" Click="OpenApi" Margin="0,12,0,0" Visibility="Collapsed"/>
+     <StackPanel Name="InputBlock" Visibility="Collapsed"><TextBlock Name="Label" FontSize="14" Margin="2,18,0,6" FontWeight="SemiBold"/><Border Background="#EFF5FA" CornerRadius="9" Padding="4"><TextBox Name="Input" KeyDown="AuthKey"/></Border></StackPanel>
+     <StackPanel Name="PassBlock" Visibility="Collapsed"><TextBlock Name="PassLabel" FontSize="14" Margin="2,16,0,6" FontWeight="SemiBold"/><Border Background="#EFF5FA" CornerRadius="9" Padding="4"><PasswordBox Name="Secret" Background="Transparent" BorderThickness="0" Padding="8,9" KeyDown="AuthKey"/></Border></StackPanel>
+     <TextBlock Name="Problem" Foreground="#BA2632" TextWrapping="Wrap" Margin="0,12,0,0" TextAlignment="Center"/>
+     <Button Name="Next" Style="{StaticResource Primary}" Content="Продолжить" Click="Submit" Margin="0,6,0,0" Visibility="Collapsed"/>
+     <Button Name="Alt" Click="Alternative" Margin="0,10,0,0" Visibility="Collapsed"/>
+     <Button Name="Reset" Content="Изменить параметры API" Background="Transparent" Click="ResetApi" Margin="0,5,0,0" Visibility="Collapsed"/>
+     <TextBlock Text="Неофициальный клиент Telegram  ·  0.2.11" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" FontSize="12" Margin="0,18,0,0"/>
+    </StackPanel>
+   </Border></ScrollViewer>
+  </Grid>
+  <Border Name="Toast" Background="#ED132F4A" Padding="18,12" HorizontalAlignment="Center" VerticalAlignment="Top" CornerRadius="14" Margin="12" MaxWidth="580" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Name="Notice" TextWrapping="Wrap" Foreground="White"/></Border>
+ </Grid>
+</Window>
