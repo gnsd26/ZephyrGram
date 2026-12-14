@@ -36,16 +36,49 @@ static class Json {
     }
 }
 sealed record Config(int Id,string Hash,byte[] Key){
-    public static string Root=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ZephyrGram","Desktop");
+    public static string Home {get;}=Environment.GetCommandLineArgs().Contains("--self-test")
+        ?Path.Combine(Path.GetTempPath(),"ZephyrGram-test-"+Guid.NewGuid().ToString("N"))
+        :Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ZephyrGram","Desktop");
+    static string Marker=>Path.Combine(Home,"active-profile.txt");
+    public static string Root {get;private set;}=Home;
+    public static void SelectProfile(){
+        if(!File.Exists(Marker)){Root=Home;return;}
+        var id=File.ReadAllText(Marker).Trim();
+        if(!Guid.TryParseExact(id,"N",out var guid))throw new InvalidDataException("Неверный указатель профиля.");
+        var path=Path.Combine(Home,"profile-"+guid.ToString("N"));
+        if(!Directory.Exists(path)||(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+            throw new InvalidDataException("Папка выбранного профиля недоступна.");
+        Root=path;
+    }
+    public static bool HasDatabase(){
+        var path=Path.Combine(Root,"db");
+        try{return Directory.EnumerateFileSystemEntries(path).Any();}
+        catch(DirectoryNotFoundException){return false;}
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){return true;}
+    }
+    public static void PrepareProfile(Config previous){
+        var id=Guid.NewGuid().ToString("N");
+        string path=Path.Combine(Home,"profile-"+id);
+        Directory.CreateDirectory(path);
+        if(previous!=null){
+            var fresh=previous with{Key=RandomNumberGenerator.GetBytes(32)};
+            fresh.SaveTo(path);
+        }
+        DesktopStore.Atomic(Marker,System.Text.Encoding.ASCII.GetBytes(id));
+        // The current TDLib client keeps its directory until shutdown.
+    }
     static string FileName=>Path.Combine(Root,"profile.bin");
     public static Config Load(){
         if(!File.Exists(FileName))return null;
-        return JsonSerializer.Deserialize<Config>(ProtectedData.Unprotect(File.ReadAllBytes(FileName),null,DataProtectionScope.CurrentUser));
+        var profile=JsonSerializer.Deserialize<Config>(ProtectedData.Unprotect(File.ReadAllBytes(FileName),null,DataProtectionScope.CurrentUser));
+        if(profile?.Key?.Length!=32||profile.Id<=0||profile.Hash?.Length!=32)
+            throw new InvalidDataException("Некорректный файл профиля.");
+        return profile;
     }
-    public void Save(){
-        Directory.CreateDirectory(Root);
-        File.WriteAllBytes(FileName+".tmp",ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(this),null,DataProtectionScope.CurrentUser));
-        File.Move(FileName+".tmp",FileName,true);
+    public void Save()=>SaveTo(Root);
+    void SaveTo(string path){
+        Directory.CreateDirectory(path);
+        DesktopStore.Atomic(Path.Combine(path,"profile.bin"),ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(this),null,DataProtectionScope.CurrentUser));
     }
 }
 sealed class Td {
@@ -59,10 +92,11 @@ sealed class Td {
     readonly Dispatcher ui=Dispatcher.CurrentDispatcher;
     public event Action<JsonNode> Update;
     public readonly TaskCompletionSource Done=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public readonly TaskCompletionSource ReceiverStopped=new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void Start(){
         td_execute(Obj("setLogVerbosityLevel",new {new_verbosity_level=0}).ToJsonString());
         id=td_create_client_id();
-        new Thread(Receive){IsBackground=true,Name="TDLib"}.Start();
+        new Thread(()=>{try{Receive();}finally{ReceiverStopped.TrySetResult();}}){IsBackground=true,Name="TDLib"}.Start();
         Fire("getOption",new { name="version" });
     }
     public void Fire(string type,object fields=null){

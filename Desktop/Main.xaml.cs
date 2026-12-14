@@ -11,7 +11,7 @@ public partial class Main:Window {
     Mutex mutex;
     Config config;
     string phase="";
-    bool ready,closing,done,reset;
+    bool ready,closing,done,reset,restartProfile,unreadableProfile;
     int toastId;
     readonly bool test=Environment.GetCommandLineArgs().Contains("--self-test");
     Forms.NotifyIcon tray;
@@ -35,9 +35,13 @@ public partial class Main:Window {
             Hide();tray?.Dispose();td.Fire("close");
             await Task.WhenAny(Task.WhenAll(td.Done.Task,releasingAudio),Task.Delay(5000));
             done=true;
-            if(reset){
+            if(reset||restartProfile){
                 mutex?.ReleaseMutex();mutex?.Dispose();
-                Process.Start(new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Arguments="--configure"});
+                try{
+                    Process.Start(new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=false,Arguments=restartProfile?"":"--configure"});
+                }catch(Exception){
+                    MessageBox.Show("Автоматический перезапуск не удался. Снова откройте этот EXE вручную.","ZephyrGram",MessageBoxButton.OK,MessageBoxImage.Warning);
+                }
             }
             Close();
         };
@@ -53,7 +57,8 @@ public partial class Main:Window {
             if(!test){
                 mutex=new Mutex(true,@"Local\ZephyrGram.Windows.0_2",out bool first);
                 if(!first){MessageBox.Show("ZephyrGram уже открыт.");done=true;Close();return;}
-                config=Config.Load();
+                try{Config.SelectProfile();config=Config.Load();}
+                catch(Exception error)when(error is CryptographicException or JsonException or InvalidDataException or IOException or UnauthorizedAccessException){unreadableProfile=true;}
             }
             td.Update+=Update;
             td.Update+=VoiceUpdate;
@@ -70,9 +75,17 @@ public partial class Main:Window {
         if(!v.S("value").StartsWith("1.8.")||phase!="WaitTdlibParameters")throw new Exception(v.ToJsonString()+" "+phase);
         Capture("setup.png");
         td.Fire("setNetworkType",new {type=Obj("networkTypeNone")});
-        var root=Path.Combine(Path.GetTempPath(),"ZephyrGram-test-"+Guid.NewGuid().ToString("N"));
-        config=new Config(10001,new string('0',32),RandomNumberGenerator.GetBytes(32));
-        await Parameters(root);
+        var root=Config.Root;
+        if(Directory.Exists(root))throw new IOException("Test profile already exists");
+        Input.Text="10001";Secret.Password=new string('a',31);
+        await SubmitAuth();
+        if(string.IsNullOrEmpty(Problem.Text)||File.Exists(Path.Combine(root,"profile.bin")))throw new InvalidDataException("Invalid hash accepted");
+        Input.Text="10001";Secret.Password=new string('A',32);
+        await SubmitAuth();
+        if(Problem.Text.Length>0)throw new IOException("API setup: "+Problem.Text);
+        var saved=Config.Load();
+        if(saved==null||saved.Id!=10001||saved.Hash!=new string('a',32)||!saved.Key.SequenceEqual(config.Key))
+            throw new InvalidDataException("API profile round-trip failed");
         for(int i=0;i<100&&phase=="WaitTdlibParameters";i++)await Task.Delay(50);
         if(phase!="WaitPhoneNumber")throw new Exception(phase);
         Capture("phone.png");
@@ -85,8 +98,10 @@ public partial class Main:Window {
         await FeatureTest(root);
         SecretTest();await VoiceTest(root);await MemoryTest(root);await CallTest();
         td.Fire("close");await td.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await td.ReceiverStopped.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        await ProfileRecoveryTest(root,saved);
         Directory.Delete(root,true);
-        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, secret chats, voice codec, memory, call engine, shutdown OK");
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, secret chats, voice codec, memory, call engine, shutdown OK");
         done=true;Close();
     }
     void Capture(string name,Window w=null){
@@ -102,6 +117,7 @@ public partial class Main:Window {
     }
     void Error(Exception e){
         if(closing||e is TaskCanceledException)return;
+        if(phase=="WaitTdlibParameters"&&WrongDatabaseKey(e)){ShowRecovery();return;}
         var msg=e is TimeoutException?"Сервер не ответил. Проверьте подключение.":e.Message;
         if(!ready){Problem.Text=msg;Next.IsEnabled=Alt.IsEnabled=true;}
         else Say(msg);
@@ -115,6 +131,7 @@ public partial class Main:Window {
         reset=true;Close();
     }
     void Prompt(string title,string hint,string label="",string secret="",string alt=""){
+        Recover.Visibility=Visibility.Collapsed;
         Heading.Text=title;Hint.Text=hint;Input.Clear();Secret.Clear();Problem.Text="";
         InputBlock.Visibility=ShowIf(label!="");PassBlock.Visibility=ShowIf(secret!="");
         Next.Visibility=ShowIf(label!=""||secret!="");Next.IsEnabled=Alt.IsEnabled=true;
@@ -128,13 +145,13 @@ public partial class Main:Window {
         Prompt("Настройка Telegram API","Получите данные своего приложения в API development tools. Windows защитит их в вашем профиле.","API ID","API Hash");
         ApiSite.Visibility=Visibility.Visible;
     }
-    Task Parameters()=>Parameters(Config.Root);
-    async Task Parameters(string root){
+    Task Parameters()=>SetParameters(td,Config.Root,config);
+    static async Task SetParameters(Td client,string root,Config config){
         Directory.CreateDirectory(root);
-        await td.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
+        await client.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
             use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13"});
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.2"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");
@@ -143,6 +160,7 @@ public partial class Main:Window {
         Gate.Visibility=ShowIf(!ready);Shell.Visibility=ShowIf(ready);
         switch(phase){
             case "WaitTdlibParameters":
+                if(unreadableProfile||(config==null&&Config.HasDatabase())){ShowRecovery();break;}
                 Setup();
                 if(!test&&config!=null&&!Environment.GetCommandLineArgs().Contains("--configure")){
                     Next.IsEnabled=false;await Run(Parameters);
@@ -173,16 +191,23 @@ public partial class Main:Window {
         await Run(async()=>{if(phase=="WaitCode")await td.Ask("resendAuthenticationCode");else await td.Ask("requestQrCodeAuthentication",new {other_user_ids=Array.Empty<long>()});});
         Alt.IsEnabled=true;
     }
-    async void Submit(object sender,RoutedEventArgs e){
+    async void Submit(object sender,RoutedEventArgs e)=>await SubmitAuth();
+    async Task SubmitAuth(){
         if(!Next.IsEnabled||Next.Visibility!=Visibility.Visible)return;
         Next.IsEnabled=false;Problem.Text="";
         string value=Input.Text.Trim(),password=Secret.Password;
         await Run(async()=>{
             switch(phase){
                 case "WaitTdlibParameters":
-                    if(!int.TryParse(value,out int id)||id<=0||!Regex.IsMatch(password.Trim(),"^[0-9a-fA-F]{32}$"))throw new Exception("Проверьте API ID и 32 символа API Hash.");
-                    config=new(id,password.Trim().ToLowerInvariant(),config?.Key??RandomNumberGenerator.GetBytes(32));
-                    config.Save();Secret.Clear();await Parameters();break;
+                    if(!int.TryParse(value,out int id)||id<=0)throw new IOException("API ID должен быть положительным целым числом.");
+                    if(!Regex.IsMatch(password.Trim(),"^[0-9a-fA-F]{32}$"))throw new IOException("API Hash должен содержать 32 символа от 0 до 9 и от a до f.");
+                    bool existing=Config.HasDatabase();
+                    if(unreadableProfile||(existing&&config==null)){ShowRecovery();return;}
+                    var candidate=new Config(id,password.Trim().ToLowerInvariant(),config?.Key??RandomNumberGenerator.GetBytes(32));
+                    if(!existing)candidate.Save();
+                    config=candidate;Secret.Clear();await Parameters();
+                    if(existing)candidate.Save();
+                    break;
                 case "WaitPhoneNumber":await td.Ask("setAuthenticationPhoneNumber",new {phone_number=value});break;
                 case "WaitCode":await td.Ask("checkAuthenticationCode",new {code=value});break;
                 case "WaitPassword":Secret.Clear();await td.Ask("checkAuthenticationPassword",new {password});break;

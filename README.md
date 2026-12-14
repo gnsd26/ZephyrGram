@@ -6,7 +6,7 @@ Features are inspired by [AyuGram](https://github.com/AyuGram), but they are re-
 
 > **Android [0.2.11](RELEASE-0.2.11.md) · Windows x64 [0.2.12](https://github.com/gnsd26/ZephyrGram/releases/tag/windows-0.2.12) · [Desktop setup](Desktop/README.md)**
 >
-> Windows [0.2.13 preview](Desktop/RELEASE-0.2.13.md) adds one-to-one audio calls, secret chats, voice notes and opt-in cloud memory for automatic replies.
+> Windows [0.2.13 Preview 2](Desktop/RELEASE-0.2.13-preview.2.md) adds a separate profile option for a local database key mismatch. It also includes the [Preview 1 features](Desktop/RELEASE-0.2.13.md).
 >
 > Android signing changed in 0.2.11. Save local data and check account access before removing older builds. Both platforms prompt for your own Telegram API ID and hash on first use.
 

@@ -10,7 +10,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
-    <Version>0.2.13</Version>
+    <Version>0.2.13-preview.2</Version>
+    <FileVersion>0.2.13.2</FileVersion>
     <ApplicationIcon>Zephyr.ico</ApplicationIcon>
     <AssemblyName>ZephyrGram</AssemblyName>
   </PropertyGroup>
