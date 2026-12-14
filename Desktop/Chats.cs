@@ -9,12 +9,15 @@ public partial class Main {
         public string Type="";
         public int Unread{get;set;}
         public bool Muted,Protected;
+        public readonly Dictionary<long,long> Folders=new();
+        public bool ServerDraft;
         public Visibility Badge=>ShowIf(Unread>0);
         public string Color=>new[]{"#188B99","#487CD4","#7860C2","#AC5081","#327F6F","#BF673A"}[Math.Abs(Id)%6];
         public string Initial=>Title.Length==0?"?":StringInfo.GetNextTextElement(Title).ToUpperInvariant();
         public ImageSource Avatar{get;set;}
         public JsonNode Last;
-        public string Preview=>Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
+        public bool Filtered;
+        public string Preview=>Filtered?"Скрыто фильтром":Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
         public string Time=>Last==null?"":Stamp(Last);
     }
     static string Stamp(JsonNode m,bool full=false){
@@ -53,12 +56,12 @@ public partial class Main {
         tray.DoubleClick+=(_,_)=>{Show();WindowState=WindowState.Normal;Activate();};
         refresh.Tick+=(_,_)=>{refresh.Stop();ListChats();};
         AllChats(null,null);
-        td.Fire("setOption",new {name="online",value=Obj("optionValueBoolean",new {value=true})});
-        _=Run(async()=>{me=(await td.Ask("getMe")).N("id");});
+        LoadFeatures(Path.Combine(Config.Root,"account-"+me));
         LoadMore(null,null);
     }
     void Change(){if(ready&&!refresh.IsEnabled)refresh.Start();}
     void Position(Chat c,JsonNode p){
+        if(p?["list"].Kind()=="chatListFolder")c.Folders[p["list"].N("chat_folder_id")]=p.N("order");
         if(p?["list"].Kind()=="chatListMain"){c.Order=p.N("order");c.Pinned=p.B("is_pinned");}
         if(p?["list"].Kind()=="chatListArchive")c.ArchiveOrder=p.N("order");
     }
@@ -69,7 +72,8 @@ public partial class Main {
         c.Protected=data.B("has_protected_content");c.Last=data["last_message"];c.Unread=(int)data.N("unread_count");
         c.LastRead=data.N("last_read_outbox_message_id");
         c.Type=data["type"].Kind() switch{"chatTypePrivate"=>"Личный чат","chatTypeSupergroup" when data["type"].B("is_channel")=>"Канал",_=>"Группа"};
-        foreach(var p in data.A("positions"))Position(c,p);
+        c.ServerDraft=data["draft_message"]!=null;
+        SetPositions(c,data);
         Avatar(c,data["photo"]?["small"]);Change();return c;
     }
     void Avatar(Chat c,JsonNode file){
@@ -86,7 +90,16 @@ public partial class Main {
         switch(u.Kind()){
             case "updateAuthorizationState":Auth(u["authorization_state"]);return;
             case "updateConnectionState":Network.Text=u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"};return;
-            case "updateUser":var user=u["user"];users[user.N("id")]=(user.S("first_name")+" "+user.S("last_name")).Trim();return;
+            case "updateUser":var user=u["user"];if(user["type"].Kind()=="userTypeBot")bots.Add(user.N("id"));users[user.N("id")]=(user.S("first_name")+" "+user.S("last_name")).Trim();handles[user.N("id")]=user["usernames"].A("active_usernames").FirstOrDefault()?.ToString()??"";return;
+            case "updateChatFolders":
+                folders.Clear();
+                foreach(var f in u.A("chat_folders"))folders[f.N("id")]=f["name"]?["text"].S("text")??"";
+                if(!folders.ContainsKey(folderId))folderId=0;
+                DrawFolders();break;
+            case "updateUnreadChatCount" when u["chat_list"].Kind()=="chatListFolder":
+                folderCounts[u["chat_list"].N("chat_folder_id")]=u.N("unread_count");DrawFolders();return;
+            case "updateChatDraftMessage" when c!=null:
+                c.ServerDraft=u["draft_message"]!=null;SetPositions(c,u);break;
             case "updateNewChat":StoreChat(u["chat"]);return;
             case "updateFile":
                 var file=u["file"];
@@ -95,24 +108,36 @@ public partial class Main {
             case "updateChatPosition" when c!=null:Position(c,u["position"]);break;
             case "updateChatPhoto" when c!=null:c.Avatar=null;Avatar(c,u["photo"]?["small"]);break;
             case "updateChatTitle" when c!=null:c.Title=u.S("title");if(current==id)ChatName.Text=c.Title;break;
+            case "updateChatHasProtectedContent" when c!=null:
+                c.Protected=u.B("has_protected_content");
+                if(c.Protected){CancelReply(id);proposals.Remove(id);ShowDraft();foreach(var k in seen.Keys.Where(x=>x.Item1==id).ToArray())seen.Remove(k);}
+                break;
             case "updateChatReadInbox" when c!=null:c.Unread=(int)u.N("unread_count");break;
             case "updateChatReadOutbox" when c!=null:c.LastRead=u.N("last_read_outbox_message_id");if(id==current)Draw(false);break;
             case "updateChatNotificationSettings" when c!=null:c.Muted=u["notification_settings"].N("mute_for")>0;break;
             case "updateChatLastMessage" when c!=null:
-                c.Last=u["last_message"];c.Order=c.ArchiveOrder=0;foreach(var p in u.A("positions"))Position(c,p);break;
+                c.Last=u["last_message"];SetPositions(c,u);break;
             case "updateNewMessage":case "updateMessageSendSucceeded":case "updateMessageSendFailed":
                 var m=u["message"];long chat=m.N("chat_id");
+                if(u.Kind()=="updateNewMessage"){Remember(m);OnIncoming(m);}
                 if(chat==current&&current!=0&&!searching){
                     bool follow=History.ScrollableHeight-History.VerticalOffset<90||m.B("is_outgoing");
                     messages.Remove(u.N("old_message_id"));messages[m.N("id")]=m;Draw(follow);
                 }
                 if(u.Kind()=="updateMessageSendFailed")Say("Не отправлено · "+u["error"].S("message"));
-                if(ready&&notify&&!m.B("is_outgoing")&&(!IsActive||chat!=current)&&chats.TryGetValue(chat,out var sender)&&!sender.Muted)
+                if(u.Kind()=="updateNewMessage"&&!Hidden(m)&&ready&&notify&&!m.B("is_outgoing")&&(!IsActive||chat!=current)&&chats.TryGetValue(chat,out var sender)&&!sender.Muted)
                     tray?.ShowBalloonTip(3500,sender.Title,"Новое сообщение",Forms.ToolTipIcon.Info);
                 return;
-            case "updateDeleteMessages" when id==current&&!u.B("from_cache"):
+            case "updateDeleteMessages" when !u.B("from_cache"):
+                foreach(var n in u.A("message_ids")){
+                    long deleted=n.GetValue<long>();InvalidateReply(id,deleted);
+                    if(u.B("is_permanent"))Changed(id,deleted,null);
+                }
+                if(id!=current)return;
                 foreach(var n in u.A("message_ids"))messages.Remove(n.GetValue<long>());Draw(false);return;
-            case "updateMessageContent" when id==current:
+            case "updateMessageContent":
+                Changed(id,u.N("message_id"),u["new_content"]);InvalidateReply(id,u.N("message_id"));
+                if(id!=current)return;
                 if(messages.TryGetValue(u.N("message_id"),out var msg)){msg["content"]=u["new_content"].DeepClone();Draw(false);}return;
             case "updateMessageInteractionInfo" when id==current:
                 if(messages.TryGetValue(u.N("message_id"),out var reaction)){reaction["interaction_info"]=u["interaction_info"]?.DeepClone();Draw(false);}return;
@@ -127,18 +152,21 @@ public partial class Main {
     void Filter(object s,TextChangedEventArgs e){if(Chats!=null)ListChats();}
     void ListChats(){
         refreshing=true;
-        var list=chats.Values.Where(c=>(listingContacts?contacts.Contains(c.User):archive?c.ArchiveOrder>0:c.Order>0||c.Id==current)
-            &&c.Title.Contains(Query.Text.Trim(),StringComparison.OrdinalIgnoreCase)).OrderByDescending(c=>archive?c.ArchiveOrder:c.Order).ThenBy(c=>c.Title).ToList();
+        long Order(Chat c)=>folderId!=0?c.Folders.GetValueOrDefault(folderId):archive?c.ArchiveOrder:c.Order;
+        var list=chats.Values.Where(c=>(listingContacts?contacts.Contains(c.User):Order(c)>0||folderId==0&&!archive&&c.Id==current)
+            &&c.Title.Contains(Query.Text.Trim(),StringComparison.OrdinalIgnoreCase)).OrderByDescending(Order).ThenBy(c=>c.Title).ToList();
+        foreach(var entry in list)entry.Filtered=Hidden(entry.Last);
         Chats.ItemsSource=list;Chats.SelectedItem=list.FirstOrDefault(c=>c.Id==current);refreshing=false;
     }
     async void LoadMore(object s,RoutedEventArgs e){
         More.IsEnabled=false;
-        try{await td.Ask("loadChats",new {chat_list=Obj(archive?"chatListArchive":"chatListMain"),limit=100});}
+        try{await td.Ask("loadChats",new {chat_list=folderId!=0?Obj("chatListFolder",new{chat_folder_id=folderId}):Obj(archive?"chatListArchive":"chatListMain"),limit=100});}
         catch(IOException ex)when(ex.Message.Contains("Not Found",StringComparison.OrdinalIgnoreCase)){More.Visibility=Visibility.Collapsed;}
         catch(Exception ex){Error(ex);}
         finally{More.IsEnabled=true;ListChats();}
     }
     void Tabs(bool book){
+        folderId=0;DrawFolders();
         listingContacts=book;archive=false;All.Content="Чаты";More.Visibility=ShowIf(!book);
         All.Background=book?Brushes.Transparent:(Brush)new BrushConverter().ConvertFrom("#EAF2FF");
         Book.Background=book?(Brush)new BrushConverter().ConvertFrom("#EAF2FF"):Brushes.Transparent;
@@ -169,12 +197,12 @@ public partial class Main {
     });
     void Choose(object s,SelectionChangedEventArgs e){if(!refreshing&&Chats.SelectedItem is Chat c)Open(c);}
     void Sub(){
-        if(chats.TryGetValue(current,out var c))Subtitle.Text=c.Type+(ghost?"   ·   Автопрочтение выключено":"");
-        Read.Visibility=ShowIf(ghost);
+        if(chats.TryGetValue(current,out var c))Subtitle.Text=c.Type+(opts.ShowId?" · "+current:"")+(NoRead?" · Без прочтения":"")+(opts.Running&&Active("ai_autoreply")&&opts.Replies.ContainsKey(current)?" · ИИ":"");
+        Read.Visibility=ShowIf(NoRead);ShowDraft();
     }
     void Open(Chat c){
         if(current!=0){td.Fire("closeChat",new {chat_id=current});drafts[current]=editId==0?Compose.Text:"";}
-        current=c.Id;Compose.Text=drafts.GetValueOrDefault(current,"");Compose.CaretIndex=Compose.Text.Length;
+        current=c.Id;Compose.Text=drafts.GetValueOrDefault(current,"");drafts.Remove(current);Compose.CaretIndex=Compose.Text.Length;
         ChatName.Text=c.Title;Sub();CancelContext(null,null);Empty.Visibility=Visibility.Collapsed;Conversation.Visibility=Visibility.Visible;
         InChat.Clear();SearchBar.Visibility=Visibility.Collapsed;td.Fire("openChat",new {chat_id=current});ListChats();HistoryStart(false);Compose.Focus();
     }

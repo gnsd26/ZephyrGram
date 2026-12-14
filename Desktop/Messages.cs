@@ -3,7 +3,7 @@ using System.Windows.Controls.Primitives;
 namespace Zephyr;
 public partial class Main {
     readonly SortedDictionary<long,JsonNode> messages=new();
-    long editId,replyId,cursor;
+    long editId,replyId,cursor,oldestLoaded;
     int generation;
     bool searching;
     int typingToken;
@@ -18,7 +18,7 @@ public partial class Main {
             chat_id=chat,message_id=id,reaction_type=Obj("reactionTypeEmoji",new {emoji})
         });
     }
-    async Task Forward(long from,long id){
+    async Task Forward(long from,long id,bool copy=false){
         var picker=new Window{Owner=this,Title="Переслать сообщение",Width=390,Height=510,
             Background=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         var root=new DockPanel{Margin=new Thickness(16)};
@@ -32,7 +32,7 @@ public partial class Main {
         list.SelectionChanged+=(_,_)=>confirm.IsEnabled=list.SelectedItem!=null;
         confirm.Click+=(_,_)=>picker.DialogResult=true;
         if(picker.ShowDialog()!=true||list.SelectedItem is not Chat destination)return;
-        var result=await td.Ask("forwardMessages",new {chat_id=destination.Id,from_chat_id=from,message_ids=new[]{id}});
+        var result=await td.Ask("forwardMessages",new {chat_id=destination.Id,from_chat_id=from,send_copy=copy,message_ids=new[]{id}});
         Say(result.A("messages").FirstOrDefault()==null?"Пересылка недоступна":"Переслано в «"+destination.Title+"»");
     }
     readonly Dictionary<long,ImageSource> previews=new();
@@ -42,7 +42,7 @@ public partial class Main {
     void EndSearch(object s,RoutedEventArgs e){SearchBar.Visibility=Visibility.Collapsed;InChat.Clear();HistoryStart(false);}
     void RunSearch(object s,RoutedEventArgs e)=>HistoryStart(!string.IsNullOrWhiteSpace(InChat.Text));
     void HistoryStart(bool query){
-        searching=query;generation++;cursor=0;messages.Clear();Bubbles.Children.Clear();
+        searching=query;generation++;cursor=oldestLoaded=0;messages.Clear();Bubbles.Children.Clear();
         Earlier.Visibility=Visibility.Visible;LoadEarlier(null,null);
     }
     async void LoadEarlier(object s,RoutedEventArgs e){
@@ -54,7 +54,7 @@ public partial class Main {
                 await td.Ask("getChatHistory",new {chat_id=id,from_message_id=cursor,offset=0,limit=50,only_local=false});
             if(stamp!=generation)return;
             var page=data.A("messages");
-            foreach(var m in page)messages[m.N("id")]=m;
+            foreach(var m in page){Remember(m);messages[m.N("id")]=m;}
             cursor=searching?data.N("next_from_message_id"):page.LastOrDefault().N("id");
             Earlier.Visibility=ShowIf(cursor!=0&&cursor!=old);
             Draw(old==0);
@@ -67,7 +67,7 @@ public partial class Main {
     void MarkRead(object s,RoutedEventArgs e)=>ReadVisible(true);
     long readChat,readId;
     void ReadVisible(bool manual=false){
-        if(!ready||test||searching||current==0||(!manual&&(ghost||!IsActive||History.ScrollableHeight-History.VerticalOffset>100)))return;
+        if(!ready||test||searching||current==0||(!manual&&(NoRead||!IsActive||History.ScrollableHeight-History.VerticalOffset>100)))return;
         var ids=messages.Values.Where(m=>!m.B("is_outgoing")).Select(m=>m.N("id")).TakeLast(100).ToArray();
         if(ids.Length==0||(!manual&&readChat==current&&readId==ids[^1]))return;
         readChat=current;readId=ids[^1];
@@ -95,7 +95,7 @@ public partial class Main {
         view.Source=previews[key]=Picture(bytes,560);
     }
     async Task Zoom(JsonNode file,long chat,long message){
-        if(!ghost)td.Fire("openMessageContent",new {chat_id=chat,message_id=message});
+        if(!NoViews)td.Fire("openMessageContent",new {chat_id=chat,message_id=message});
         string path=await Download(file);
         var bytes=await File.ReadAllBytesAsync(path);
         var source=Picture(bytes,1800);
@@ -118,7 +118,24 @@ public partial class Main {
         if(current==0||!chats.TryGetValue(current,out var c))return;
         double old=History.VerticalOffset;
         Bubbles.Children.Clear();
-        foreach(var m in messages.Values){
+        if(messages.Count!=0&&(oldestLoaded==0||messages.First().Key<oldestLoaded))oldestLoaded=messages.First().Key;
+        var deleted=!searching&&opts.SaveDeleted&&!c.Protected?journal
+            .Where(j=>j.Chat==current&&j.Action=="Удалено"&&!messages.ContainsKey(j.Message)
+                &&j.Message>=oldestLoaded)
+            .DistinctBy(j=>j.Message).ToDictionary(j=>j.Message):new Dictionary<long,HistoryItem>();
+        foreach(var key in messages.Keys.Concat(deleted.Keys).Order()){
+            if(deleted.TryGetValue(key,out var entry)){
+                var saved=new StackPanel();
+                saved.Children.Add(Txt("Удалено  ·  "+entry.At.ToString("g"),12,true));
+                saved.Children.Add(Txt(entry.Body,opts.FontSize));
+                var bubble=new Border{Child=saved,Background=Brushes.FloralWhite,CornerRadius=new CornerRadius(12),
+                    HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,5,14,5),MaxWidth=480,Margin=new Thickness(2,3,2,3)};
+                var history=new MenuItem{Header="История и копирование"};
+                history.Click+=(_,_)=>HistoryView(this,c.Id,key);
+                bubble.ContextMenu=new ContextMenu();bubble.ContextMenu.Items.Add(history);Bubbles.Children.Add(bubble);continue;
+            }
+            var m=messages[key];
+            if(Hidden(m))continue;
             long mid=m.N("id");var body=m["content"];
             bool mine=m.B("is_outgoing");
             var box=new StackPanel();
@@ -128,10 +145,14 @@ public partial class Main {
             if(!mine&&c.Type=="Группа")LabelLine(users.GetValueOrDefault(m["sender_id"].N("user_id"),c.Title),13,(Brush)FindResource("Accent"));
             if(m["reply_to"] is JsonNode reply)LabelLine("↪ "+(messages.TryGetValue(reply.N("message_id"),out var orig)?Summary(orig["content"]).Split('\n')[0].TakeText(85):"Ответ на сообщение"),13,(Brush)FindResource("Accent"));
             var file=Media(body);
+            if(body.Kind()=="messageSticker"&&body["sticker"] is JsonNode sticker){
+                var thumb=sticker["thumbnail"]?["file"];
+                if(thumb!=null)StickerPreview(box,thumb,opts.StickerSize);
+            }
             if(body.Kind()=="messagePhoto"&&!body.B("is_secret")&&!body.B("has_spoiler")){
                 var small=body["photo"].A("sizes").FirstOrDefault(p=>p.N("width")>=300)?["photo"]??file;
                 if(small!=null&&small.N("size")<4000000){
-                    var image=new Image{MaxHeight=280,MaxWidth=320,Stretch=Stretch.Uniform};
+                    var image=new Image{MaxHeight=opts.PictureSize,MaxWidth=opts.PictureSize,Stretch=Stretch.Uniform};
                     image.Cursor=Cursors.Hand;
                     image.MouseLeftButtonUp+=async(_,_)=>await Run(()=>Zoom(file,c.Id,mid));
                     box.Children.Add(image);
@@ -139,7 +160,7 @@ public partial class Main {
                 }
             }
             var text=Summary(body);
-            LabelLine(text,15,(Brush)FindResource("Ink"));
+            LabelLine(text,opts.FontSize,(Brush)FindResource("Ink"));
             foreach(System.Text.RegularExpressions.Match link in System.Text.RegularExpressions.Regex.Matches(text,@"https?://[^\s<>]+").Take(4)){
                 if(!Uri.TryCreate(link.Value,UriKind.Absolute,out var url)||url.UserInfo.Length!=0||url.Host.Length==0)continue;
                 var button=new Button{Content="↗  "+url.IdnHost.TakeText(44),ToolTip=url.AbsoluteUri,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,2)};
@@ -164,8 +185,8 @@ public partial class Main {
             }
             var status=mine?m["sending_state"]?.Kind() switch{
                 "messageSendingStatePending"=>"  ◷","messageSendingStateFailed"=>"  Ошибка",_=>mid<=c.LastRead?"  ✓✓":"  ✓"}:"";
-            LabelLine((m.N("edit_date")!=0?"изменено  ":"")+Stamp(m,true)+status,11,(Brush)FindResource("Muted"),true);
-            var border=new Border{Child=box,CornerRadius=new CornerRadius(14,14,mine?4:14,mine?14:4),Margin=new Thickness(2,3,2,3),
+            if(!opts.HideStickerTime||body.Kind()!="messageSticker")LabelLine((m.N("edit_date")!=0?"изменено  ":"")+Stamp(m,true)+(opts.Seconds?DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime.ToString(":ss"):"")+status,11,(Brush)FindResource("Muted"),true);
+            var border=new Border{Child=box,CornerRadius=opts.Cards?new CornerRadius(14,14,mine?4:14,mine?14:4):new CornerRadius(2),Margin=new Thickness(2,3,2,3),
                 Padding=new Thickness(14,7,14,6),MaxWidth=Math.Clamp(ActualWidth*.50,300,720),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left,
                 Background=mine?new SolidColorBrush(Color.FromRgb(205,232,255)):Brushes.White};
             var menu=new ContextMenu();
@@ -178,14 +199,14 @@ public partial class Main {
                 react.Items.Add(item);
             }
             menu.Items.Add(react);
-            if(!c.Protected)ActionItem("Переслать…",async()=>await Run(()=>Forward(c.Id,mid)));
+            if(!c.Protected&&!opts.NoShare)ActionItem("Переслать…",async()=>await Run(()=>Forward(c.Id,mid)));
             if(!c.Protected&&m.B("can_be_saved"))ActionItem("Копировать",()=>Clipboard.SetText(text));
             if(mine&&body.Kind()=="messageText")ActionItem("Изменить",()=>{replyId=0;editId=mid;Compose.Text=text;Compose.CaretIndex=text.Length;Context("Редактирование");});
             ActionItem("Удалить у меня",async()=>{
                 if(MessageBox.Show(this,"Удалить это сообщение только у вас?","ZephyrGram",MessageBoxButton.YesNo)==MessageBoxResult.Yes)
                     await Run(()=>td.Ask("deleteMessages",new {chat_id=c.Id,message_ids=new[]{mid},revoke=false}));
             });
-            border.ContextMenu=menu;Bubbles.Children.Add(border);
+            Extras(c,m,body,text,menu,border);border.ContextMenu=menu;Bubbles.Children.Add(border);
         }
         History.UpdateLayout();
         if(follow)History.ScrollToEnd();else History.ScrollToVerticalOffset(old);
@@ -199,7 +220,7 @@ public partial class Main {
     }
     async void Send(object s,RoutedEventArgs e){
         if(string.IsNullOrWhiteSpace(Compose.Text))return;
-        await Transmit(TextContent(Compose.Text.Trim()));
+        await Transmit(TextContent(editId==0?SignedText(Compose.Text.Trim()):Compose.Text.Trim()));
     }
     async void Attach(object s,RoutedEventArgs e){
         if(editId!=0){Say("Сначала завершите редактирование");return;}
@@ -208,7 +229,7 @@ public partial class Main {
         string path=dialog.FileName;
         if(MessageBox.Show(this,"Отправить «"+Path.GetFileName(path)+"» в чат «"+ChatName.Text+"»?","ZephyrGram",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         var f=Obj("inputFileLocal",new {path});var caption=Obj("formattedText",new {text=Compose.Text});
-        if(new[]{".jpg",".jpeg",".png"}.Contains(Path.GetExtension(path).ToLowerInvariant()))
+        if(!opts.Original&&new[]{".jpg",".jpeg",".png"}.Contains(Path.GetExtension(path).ToLowerInvariant()))
             await Transmit(Obj("inputMessagePhoto",new {photo=Obj("inputPhoto",new {photo=f}),caption}));
         else await Transmit(Obj("inputMessageDocument",new {document=Obj("inputDocument",new {document=f}),caption}));
     }
@@ -216,7 +237,7 @@ public partial class Main {
     async Task Transmit(JsonObject content){
         if(current==0||sending)return;
         long chat=current,edit=editId,reply=replyId;
-        string original=Compose.Text;sending=true;
+        CancelReply(chat);string original=Compose.Text;sending=true;
         try{
             var result=edit!=0?await td.Ask("editMessageText",new {chat_id=chat,message_id=edit,input_message_content=content}):
                 await td.Ask("sendMessage",new {chat_id=chat,reply_to=reply==0?null:Obj("inputMessageReplyToMessage",new {message_id=reply}),input_message_content=content});

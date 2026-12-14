@@ -9,14 +9,18 @@
       <DockPanel Margin="4,0,0,16">
        <Button DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" Content="&#xE713;" ToolTip="Настройки" Click="Settings"/>
        <Image Source="Zephyr.png" Width="36" Height="36" Margin="0,0,10,0"/>
-       <StackPanel><TextBlock Text="ZephyrGram" FontWeight="Bold" FontSize="18"/><TextBlock x:Name="Network" Foreground="{StaticResource Muted}" FontSize="12" Text="Подключение…"/></StackPanel>
+       <StackPanel><TextBlock Name="Brand" Text="ZephyrGram" TextTrimming="CharacterEllipsis" FontWeight="Bold" FontSize="18"/><TextBlock x:Name="Network" Foreground="{StaticResource Muted}" FontSize="12" Text="Подключение…"/></StackPanel>
       </DockPanel>
+      <UniformGrid Rows="1" Margin="0,0,0,10"><Button Name="GhostButton" Content="Призрак" Padding="2,9" Click="GhostClick"/><Button Content="Плагины" Click="StoreClick" Padding="2,9" Margin="4,0"/><Button Content="ИИ" Click="AiClick" Padding="2,9"/></UniformGrid>
       <Border CornerRadius="11" Background="#F0F5FA"><DockPanel>
        <Button DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" Content="&#xE721;" ToolTip="Найти по @имени" Click="FindPublic"/>
        <Grid><TextBlock Text="Поиск чатов или @имя" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{StaticResource Muted}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=Query}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
        <TextBox Name="Query" TextChanged="Filter" KeyDown="QueryKey"/></Grid>
       </DockPanel></Border>
       <UniformGrid Rows="1" Margin="0,10,0,2"><Button Name="All" Content="Чаты" Click="AllChats" Padding="4,7"/><Button Name="Book" Content="Контакты" Margin="4,0" Click="Contacts" Padding="4,7"/><Button Content="Избранное" Click="Saved" Padding="4,7"/></UniformGrid>
+      <ScrollViewer Name="FolderScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
+       <StackPanel Name="FolderTabs" Orientation="Horizontal"/>
+      </ScrollViewer>
      </StackPanel>
      <Button DockPanel.Dock="Bottom" Margin="12,6,12,12" Name="More" Content="Ещё чаты" Click="LoadMore"/>
      <ListBox Name="Chats" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Choose" HorizontalContentAlignment="Stretch">
@@ -26,7 +30,7 @@
       </ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate><DataTemplate>
        <DockPanel>
-        <Grid Width="46" Height="46" Margin="0,0,11,0"><Ellipse Fill="{Binding Color}"/><TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="White" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/><Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse></Grid>
+        <Grid Width="46" Height="46" Margin="0,0,11,0"><Rectangle RadiusX="{DynamicResource AvatarRadius}" RadiusY="{DynamicResource AvatarRadius}" Fill="{Binding Color}"/><TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="White" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/><Rectangle RadiusX="{DynamicResource AvatarRadius}" RadiusY="{DynamicResource AvatarRadius}"><Rectangle.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Rectangle.Fill></Rectangle></Grid>
         <StackPanel DockPanel.Dock="Right" Margin="5,0,0,0"><TextBlock Text="{Binding Time}" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/><Border Background="#1876DC" CornerRadius="12" Padding="7,1" Margin="0,5,0,0" Visibility="{Binding Badge}" HorizontalAlignment="Right"><TextBlock Text="{Binding Unread}" Foreground="White" FontSize="12"/></Border></StackPanel>
         <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Margin="0,4,0,0" Text="{Binding Preview}" Foreground="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"/></StackPanel>
        </DockPanel>
@@ -38,7 +42,7 @@
    <DockPanel Name="Conversation" Grid.Column="1" Visibility="Collapsed">
     <Border DockPanel.Dock="Top" Background="White" Padding="20,14">
      <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Поиск" Click="SearchInChat"/>
+      <Button DockPanel.Dock="Right" Content="•••" Click="ChatActions" ToolTip="Действия в чате" Margin="6,0,0,0"/><Button DockPanel.Dock="Right" Content="Поиск" Click="SearchInChat"/>
       <Button DockPanel.Dock="Right" Margin="0,0,8,0" Name="Read" Content="Прочитать" Click="MarkRead"/>
       <StackPanel VerticalAlignment="Center"><TextBlock Name="ChatName" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="Subtitle" FontSize="12" Foreground="{StaticResource Muted}"/></StackPanel>
      </DockPanel>
@@ -48,9 +52,11 @@
     </DockPanel>
     <Border Background="White" Margin="16,8,16,15" Padding="8" CornerRadius="17" DockPanel.Dock="Bottom">
      <StackPanel>
+      <DockPanel Name="AiBar" Visibility="Collapsed" Margin="0,0,0,6"><Button DockPanel.Dock="Right" Content="×" Click="RejectDraft"/><Button DockPanel.Dock="Right" Content="Вставить" Click="AcceptDraft" Margin="4,0"/><TextBlock Name="AiResult" TextTrimming="CharacterEllipsis" Foreground="#444298" Margin="8,7"/></DockPanel>
       <DockPanel Name="ContextBar" Visibility="Collapsed"><Button DockPanel.Dock="Right" Content="×" Click="CancelContext"/><TextBlock Name="ContextLabel" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}" Margin="12,6"/></DockPanel>
       <DockPanel>
        <Button FontFamily="Segoe MDL2 Assets" Content="&#xE723;" FontSize="18" ToolTip="Прикрепить файл" Click="Attach" VerticalAlignment="Bottom" Height="42"/>
+       <Button FontFamily="Segoe MDL2 Assets" Content="&#xE899;" FontSize="18" ToolTip="Стикеры и GIF" Click="PickSticker" VerticalAlignment="Bottom" Height="42" Margin="4,0"/>
        <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" FontFamily="Segoe MDL2 Assets" FontSize="18" Content="&#xE724;" ToolTip="Отправить" Click="Send" Height="42" VerticalAlignment="Bottom"/>
        <Grid>
         <TextBlock Name="Placeholder" Text="Сообщение" Foreground="{StaticResource Muted}" Margin="16,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -59,10 +65,11 @@
       </DockPanel>
      </StackPanel>
     </Border>
+    <Grid><Canvas Name="Snowflakes" ClipToBounds="True" IsHitTestVisible="False"/>
     <ScrollViewer Name="History" VerticalScrollBarVisibility="Auto" Padding="18,8"><StackPanel>
       <Button Name="Earlier" Content="Загрузить предыдущие" HorizontalAlignment="Center" Click="LoadEarlier" Margin="0,5,0,10"/>
       <StackPanel Name="Bubbles"/>
-    </StackPanel></ScrollViewer>
+    </StackPanel></ScrollViewer></Grid>
    </DockPanel>
   </Grid>
   <Grid Name="Gate">
@@ -81,7 +88,7 @@
      <Button Name="Next" Style="{StaticResource Primary}" Content="Продолжить" Click="Submit" Margin="0,6,0,0" Visibility="Collapsed"/>
      <Button Name="Alt" Click="Alternative" Margin="0,10,0,0" Visibility="Collapsed"/>
      <Button Name="Reset" Content="Изменить параметры API" Background="Transparent" Click="ResetApi" Margin="0,5,0,0" Visibility="Collapsed"/>
-     <TextBlock Text="Неофициальный клиент Telegram  ·  0.2.11" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" FontSize="12" Margin="0,18,0,0"/>
+     <TextBlock Text="Неофициальный клиент Telegram  ·  0.2.12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" FontSize="12" Margin="0,18,0,0"/>
     </StackPanel>
    </Border></ScrollViewer>
   </Grid>

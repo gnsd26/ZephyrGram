@@ -26,11 +26,12 @@ public partial class Main:Window {
             if(e.Key==Key.F&&current!=0){SearchInChat(null,null);e.Handled=true;}
         };
         Loaded+=Start;
+        StateChanged+=(_,_)=>{if(ready&&opts.Tray&&WindowState==WindowState.Minimized)Hide();};
         Closing+=async (_,e)=>{
             if(done)return;
             e.Cancel=true;
             if(closing)return;
-            closing=true;
+            closing=true;EndFeatures();
             Hide();tray?.Dispose();td.Fire("close");
             await Task.WhenAny(td.Done.Task,Task.Delay(5000));
             done=true;
@@ -41,7 +42,10 @@ public partial class Main:Window {
             Close();
         };
         Activated+=(_,_)=>ReadVisible();
-        Dispatcher.UnhandledException+=(_,e)=>{e.Handled=true;Error(e.Exception);};
+        Dispatcher.UnhandledException+=(_,e)=>{
+            if(test){File.WriteAllText("selftest-error.txt",e.Exception.ToString());Environment.Exit(1);}
+            e.Handled=true;Error(e.Exception);
+        };
     }
     async void Start(object sender,RoutedEventArgs e){
         Loaded-=Start;
@@ -73,18 +77,20 @@ public partial class Main:Window {
         Capture("phone.png");
         Auth(Obj("authorizationStateWaitOtherDeviceConfirmation",new{link="tg://login?token=sample"}));
         Capture("qr.png");
+        me=99;users[2]="Тест";LoadFeatures(root);
         SampleChat();
         await Task.Delay(350);
         Capture("chat.png");
+        await FeatureTest(root);
         td.Fire("close");await td.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Directory.Delete(root,true);
-        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib parameters, phone, QR, chats, shutdown OK");
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, shutdown OK");
         done=true;Close();
     }
-    void Capture(string name){
-        UpdateLayout();
-        var img=new RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
-        img.Render(this);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(img));
+    void Capture(string name,Window w=null){
+        w??=this;w.UpdateLayout();
+        var img=new RenderTargetBitmap((int)w.ActualWidth,(int)w.ActualHeight,96,96,PixelFormats.Pbgra32);
+        img.Render(w);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(img));
         using var s=File.Create(name);png.Save(s);
     }
     async void Say(string text){
@@ -126,12 +132,12 @@ public partial class Main:Window {
         await td.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
             use_secret_chats=false,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.11"});
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.12"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");
         if(closing)return;
-        ready=phase=="Ready";
+        ready=phase=="Ready";if(!ready)CancelAll();
         Gate.Visibility=ShowIf(!ready);Shell.Visibility=ShowIf(ready);
         switch(phase){
             case "WaitTdlibParameters":
@@ -152,7 +158,8 @@ public partial class Main:Window {
             case "WaitRegistration":Prompt("Нужен аккаунт","Зарегистрируйтесь в официальном приложении Telegram, затем повторите вход.");break;
             case "Ready":
                 if(test)break;
-                InitChats();break;
+                Shell.IsEnabled=false;
+                await Run(async()=>{me=(await td.Ask("getMe")).N("id");if(me<=0)throw new IOException("Не удалось определить аккаунт");InitChats();Shell.IsEnabled=true;});break;
             case "Closed":if(!test){done=true;tray?.Dispose();Close();}break;
             case "LoggingOut":case "Closing":Prompt("Завершение сеанса","");break;
             default:Prompt("Дополнительная проверка","Завершите вход в официальном приложении Telegram и повторите попытку.");break;
@@ -186,16 +193,16 @@ public partial class Main:Window {
     void Settings(object sender,RoutedEventArgs e){
         var menu=new ContextMenu();
         void Item(string label,Action action){var i=new MenuItem{Header=label};i.Click+=(_,_)=>action();menu.Items.Add(i);}
-        Item(archive?"К списку чатов":"Архив",()=>{if(archive)Tabs(false);else Archive();});
+        Item("Режим призрака",()=>Panel(1));Item("ИИ-автоответчик",()=>Panel(5));Item("Магазин плагинов",()=>Panel(2));Item(archive?"К списку чатов":"Архив",()=>{if(archive)Tabs(false);else Archive();});
         if(chats.TryGetValue(current,out var c)){
             if(c.Order>0)Item(c.Pinned?"Открепить чат":"Закрепить чат",async()=>await Run(()=>td.Ask("toggleChatIsPinned",new{chat_list=Obj("chatListMain"),chat_id=c.Id,is_pinned=!c.Pinned})));
             Item(c.ArchiveOrder>0?"Вернуть из архива":"Убрать чат в архив",async()=>await Run(()=>td.Ask("addChatToList",new{chat_id=c.Id,chat_list=Obj(c.ArchiveOrder>0?"chatListMain":"chatListArchive")})));
             menu.Items.Add(new Separator());
         }
-        Item((ghost?"✓ ":"")+"Не отправлять отметки о прочтении",()=>{ghost=!ghost;SavePrefs();Sub();Say(ghost?"Автопрочтение отключено":"Автопрочтение включено");});
+        Item("Настройки ZephyrGram",()=>Panel(0));Item("История и фильтры",()=>Panel(3));Item("Проверить обновления",async()=>await Run(()=>FindUpdate(true)));
         Item((notify?"✓ ":"")+"Уведомления Windows",()=>{notify=!notify;SavePrefs();});
         Item("Скачать обновления",()=>Browse("https://github.com/gnsd26/ZephyrGram/releases"));
-        Item("О приложении",()=>{using var reader=new StreamReader(typeof(Main).Assembly.GetManifestResourceStream("ZephyrGram.ThirdParty.txt"));new Window{Title="ZephyrGram 0.2.11 · TDLib",Owner=this,Width=580,Height=440,Content=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=reader.ReadToEnd()}}.ShowDialog();});
+        Item("О приложении",()=>{using var reader=new StreamReader(typeof(Main).Assembly.GetManifestResourceStream("ZephyrGram.ThirdParty.txt"));new Window{Title="ZephyrGram 0.2.12 · TDLib",Owner=this,Width=580,Height=440,Content=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=reader.ReadToEnd()}}.ShowDialog();});
         Item("Выйти из аккаунта",async()=>{if(MessageBox.Show(this,"Завершить сеанс на этом компьютере?","ZephyrGram",MessageBoxButton.YesNo)==MessageBoxResult.Yes)await Run(()=>td.Ask("logOut"));});
         menu.PlacementTarget=(Button)sender;menu.IsOpen=true;
     }

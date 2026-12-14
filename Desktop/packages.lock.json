@@ -2,6 +2,21 @@
   "version": 1,
   "dependencies": {
     "net8.0-windows7.0": {
+      "BouncyCastle.Cryptography": {
+        "type": "Direct",
+        "requested": "[2.7.0, )",
+        "resolved": "2.7.0",
+        "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
+      },
+      "Jint": {
+        "type": "Direct",
+        "requested": "[4.18.2, )",
+        "resolved": "4.18.2",
+        "contentHash": "ApG1uckFhwSYlVzIH0zjew6tR6qtk2eYkqkQ4iVksKakDzhTzydnPs3ai/3/Fit3o7keZtW7BIGjNJGzkQYM3Q==",
+        "dependencies": {
+          "Acornima": "1.9.1"
+        }
+      },
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Direct",
         "requested": "[8.0.34, )",
@@ -28,6 +43,11 @@
         "requested": "[1.8.71, )",
         "resolved": "1.8.71",
         "contentHash": "3OucKcmSu1c3JLAYvBWLy4vpPE5dx9B9AV/SVX3b4I5wAPddnWEWSjIm0sM7z9PjFUEcZmOtVLw8rR+CFePh4w=="
+      },
+      "Acornima": {
+        "type": "Transitive",
+        "resolved": "1.9.1",
+        "contentHash": "8dzVWz1AMyCaHq1DRU+qjNGd6jZyc4BgUBhl0qqdG0y+C02f2JASQaobF+O6A9vrW2QZL5Kx2q6V/KP3Q2LU+A=="
       },
       "Microsoft.Win32.SystemEvents": {
         "type": "Transitive",

@@ -4,7 +4,7 @@
 
 Features are inspired by [AyuGram](https://github.com/AyuGram), but they are re-implemented from scratch. AyuGram's Android sources are not used.
 
-> **0.2.11 · [Release notes](RELEASE-0.2.11.md) · [Native Windows x64 client](Desktop/README.md)**
+> **Android [0.2.11](RELEASE-0.2.11.md) · Windows x64 [0.2.12](https://github.com/gnsd26/ZephyrGram/releases/tag/windows-0.2.12) · [Desktop setup](Desktop/README.md)**
 >
 > Android signing changed in 0.2.11. Save local data and check account access before removing older builds. Both platforms prompt for your own Telegram API ID and hash on first use.
 
