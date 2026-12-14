@@ -18,11 +18,16 @@ public partial class Main:Window {
     public Main(){
         InitializeComponent();
         if(test){IsHitTestVisible=false;ShowInTaskbar=false;ShowActivated=false;WindowStartupLocation=WindowStartupLocation.Manual;Left=-30000;Top=-30000;}
-        Compose.TextChanged+=(_,_)=>Placeholder.Visibility=ShowIf(Compose.Text.Length==0);
+        Compose.TextChanged+=(_,_)=>{
+            bool empty=string.IsNullOrWhiteSpace(Compose.Text);
+            Placeholder.Visibility=ShowIf(Compose.Text.Length==0);
+            VoiceButton.Visibility=ShowIf(empty);SendButton.Visibility=ShowIf(!empty);
+        };
         History.ScrollChanged+=(_,_)=>ReadVisible();
         PreviewKeyDown+=(_,e)=>{
+            if(e.Key==Key.Escape&&Drawer.Visibility==Visibility.Visible){Drawer.Visibility=Visibility.Collapsed;e.Handled=true;return;}
             if(!ready||Keyboard.Modifiers!=ModifierKeys.Control)return;
-            if(e.Key==Key.K){Query.Focus();Query.SelectAll();e.Handled=true;}
+            if(e.Key==Key.K){Drawer.Visibility=Visibility.Collapsed;SearchMode(true);e.Handled=true;}
             if(e.Key==Key.F&&current!=0){SearchInChat(null,null);e.Handled=true;}
         };
         Loaded+=Start;
@@ -95,6 +100,10 @@ public partial class Main:Window {
         SampleChat();
         await Task.Delay(350);
         Capture("chat.png");
+        ToggleDrawer(null,null);Capture("drawer.png");ToggleDrawer(null,null);
+        SearchMode(true);Query.Text="Мария";Capture("search.png");SearchMode(false);
+        Compose.Text="Спасибо!";Capture("compose.png");Compose.Clear();
+        messages.Remove(5);
         await FeatureTest(root);
         SecretTest();await VoiceTest(root);await MemoryTest(root);await CallTest();
         td.Fire("close");await td.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -136,13 +145,14 @@ public partial class Main:Window {
         InputBlock.Visibility=ShowIf(label!="");PassBlock.Visibility=ShowIf(secret!="");
         Next.Visibility=ShowIf(label!=""||secret!="");Next.IsEnabled=Alt.IsEnabled=true;
         Label.Text=label;PassLabel.Text=secret;
+        Next.Content=phase=="WaitTdlibParameters"?"Перейти ко входу":"Продолжить";
         Alt.Content=alt;Alt.Visibility=ShowIf(alt!="");
         Qr.Visibility=ApiSite.Visibility=Visibility.Collapsed;
         Reset.Visibility=ShowIf(phase!="WaitTdlibParameters"&&!closing);
         if(label!="")Input.Focus();else if(secret!="")Secret.Focus();
     }
     void Setup(){
-        Prompt("Настройка Telegram API","Получите данные своего приложения в API development tools. Windows защитит их в вашем профиле.","API ID","API Hash");
+        Prompt("Настройка Telegram API","Откройте API development tools и скопируйте данные своего приложения. Они хранятся на этом устройстве в зашифрованном виде.","API ID","API Hash");
         ApiSite.Visibility=Visibility.Visible;
     }
     Task Parameters()=>SetParameters(td,Config.Root,config);
@@ -151,7 +161,7 @@ public partial class Main:Window {
         await client.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
             use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.2"});
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.3"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");

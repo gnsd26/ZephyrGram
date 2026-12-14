@@ -10,8 +10,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
-    <Version>0.2.13-preview.2</Version>
-    <FileVersion>0.2.13.2</FileVersion>
+    <Version>0.2.13-preview.3</Version>
+    <FileVersion>0.2.13.3</FileVersion>
     <ApplicationIcon>Zephyr.ico</ApplicationIcon>
     <AssemblyName>ZephyrGram</AssemblyName>
   </PropertyGroup>
@@ -25,6 +25,9 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <EmbeddedResource Include="ThirdParty.txt" />
     <Resource Include="Zephyr.png" />
+    <EmbeddedResource Include="../TMessagesProj/src/main/res/raw/default_pattern.svg" LogicalName="Android.Wallpaper" />
+    <EmbeddedResource Include="../TMessagesProj/src/main/res/drawable/zephyr_ghost.xml" LogicalName="Android.GhostOn" />
+    <EmbeddedResource Include="../TMessagesProj/src/main/res/drawable/zephyr_ghost_off.xml" LogicalName="Android.GhostOff" />
     <Content Include="native/ntgcalls.dll" Link="ntgcalls.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="false" />
   </ItemGroup>
   <Target Name="CheckCallEngine" BeforeTargets="PrepareForBuild">

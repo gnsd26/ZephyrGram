@@ -123,6 +123,7 @@ public partial class Main {
             .Where(j=>j.Chat==current&&j.Action=="Удалено"&&!messages.ContainsKey(j.Message)
                 &&j.Message>=oldestLoaded)
             .DistinctBy(j=>j.Message).ToDictionary(j=>j.Message):new Dictionary<long,HistoryItem>();
+        DateTime? day=null;
         foreach(var key in messages.Keys.Concat(deleted.Keys).Order()){
             if(deleted.TryGetValue(key,out var entry)){
                 var saved=new StackPanel();
@@ -137,6 +138,15 @@ public partial class Main {
             var m=messages[key];
             if(Hidden(m))continue;
             long mid=m.N("id");var body=m["content"];
+            var at=DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime;
+            if(day!=at.Date){
+                day=at.Date;
+                string title=day==DateTime.Today?"Сегодня":day==DateTime.Today.AddDays(-1)?"Вчера":
+                    at.ToString(at.Year==DateTime.Today.Year?"d MMMM":"d MMMM yyyy",System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+                Bubbles.Children.Add(new Border{HorizontalAlignment=HorizontalAlignment.Center,CornerRadius=new CornerRadius(14),
+                    Background=new SolidColorBrush(Color.FromArgb(95,44,80,54)),Padding=new Thickness(12,3,12,4),Margin=new Thickness(0,8,0,8),
+                    Child=new TextBlock{Text=title,FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White}});
+            }
             bool mine=m.B("is_outgoing");
             var box=new StackPanel();
             void LabelLine(string value,int size,Brush color,bool right=false){
@@ -160,7 +170,8 @@ public partial class Main {
                 }
             }
             var text=Summary(body);
-            LabelLine(text,opts.FontSize,(Brush)FindResource("Ink"));
+            var line=new TextBlock{Text=text,FontSize=opts.FontSize,Foreground=Brushes.Black,TextWrapping=TextWrapping.Wrap};
+            box.Children.Add(line);
             foreach(System.Text.RegularExpressions.Match link in System.Text.RegularExpressions.Regex.Matches(text,@"https?://[^\s<>]+").Take(4)){
                 if(!Uri.TryCreate(link.Value,UriKind.Absolute,out var url)||url.UserInfo.Length!=0||url.Host.Length==0)continue;
                 var button=new Button{Content="↗  "+url.IdnHost.TakeText(44),ToolTip=url.AbsoluteUri,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,2)};
@@ -185,10 +196,21 @@ public partial class Main {
             }
             var status=mine?m["sending_state"]?.Kind() switch{
                 "messageSendingStatePending"=>"  ◷","messageSendingStateFailed"=>"  Ошибка",_=>mid<=c.LastRead?"  ✓✓":"  ✓"}:"";
-            if(!opts.HideStickerTime||body.Kind()!="messageSticker")LabelLine((m.N("edit_date")!=0?"изменено  ":"")+Stamp(m,true)+(opts.Seconds?DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime.ToString(":ss"):"")+status,11,(Brush)FindResource("Muted"),true);
-            var border=new Border{Child=box,CornerRadius=opts.Cards?new CornerRadius(14,14,mine?4:14,mine?14:4):new CornerRadius(2),Margin=new Thickness(2,3,2,3),
-                Padding=new Thickness(14,7,14,6),MaxWidth=Math.Clamp(ActualWidth*.50,300,720),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left,
-                Background=mine?new SolidColorBrush(Color.FromRgb(205,232,255)):Brushes.White};
+            if(!opts.HideStickerTime||body.Kind()!="messageSticker"){
+                var time=new TextBlock{Text=(m.N("edit_date")!=0?"изменено  ":"")+at.ToString(opts.Seconds?"HH:mm:ss":"HH:mm")+status,
+                    FontSize=12,Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Right,
+                    Foreground=new SolidColorBrush(mine?Color.FromRgb(93,166,78):Color.FromRgb(130,144,153))};
+                if(box.Children[^1]==line){
+                    box.Children.Remove(line);
+                    var row=new Grid();
+                    row.ColumnDefinitions.Add(new ColumnDefinition());
+                    row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+                    Grid.SetColumn(time,1);row.Children.Add(line);row.Children.Add(time);box.Children.Add(row);
+                }else box.Children.Add(time);
+            }
+            var border=new Border{Child=box,CornerRadius=opts.Cards?new CornerRadius(15,15,mine?3:15,mine?15:3):new CornerRadius(2),
+                Padding=new Thickness(12,6,10,7),MaxWidth=Math.Clamp(ActualWidth*.50,300,720),
+                Background=mine?new SolidColorBrush(Color.FromRgb(239,255,222)):Brushes.White};
             var menu=new ContextMenu();
             void ActionItem(string title,Action action){var item=new MenuItem{Header=title};item.Click+=(_,_)=>action();menu.Items.Add(item);}
             ActionItem("Ответить",()=>{editId=0;replyId=mid;Context("Ответ · "+text);});
@@ -206,7 +228,13 @@ public partial class Main {
                 if(MessageBox.Show(this,"Удалить это сообщение только у вас?","ZephyrGram",MessageBoxButton.YesNo)==MessageBoxResult.Yes)
                     await Run(()=>td.Ask("deleteMessages",new {chat_id=c.Id,message_ids=new[]{mid},revoke=false}));
             });
-            Extras(c,m,body,text,menu,border);border.ContextMenu=menu;Bubbles.Children.Add(border);
+            Extras(c,m,body,text,menu,border);border.ContextMenu=menu;
+            var wrapper=new Grid{Margin=new Thickness(6,2,6,2),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left};
+            if(opts.Cards)wrapper.Children.Add(new System.Windows.Shapes.Path{
+                Data=Geometry.Parse(mine?"M0,0 Q1,10 9,13 Q3,14 0,12 Z":"M9,0 Q8,10 0,13 Q6,14 9,12 Z"),
+                Fill=border.Background,VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=wrapper.HorizontalAlignment,
+                Margin=mine?new Thickness(0,0,-6,0):new Thickness(-6,0,0,0)});
+            wrapper.Children.Add(border);Bubbles.Children.Add(wrapper);
         }
         History.UpdateLayout();
         if(follow)History.ScrollToEnd();else History.ScrollToVerticalOffset(old);
@@ -251,15 +279,24 @@ public partial class Main {
     }
     void SampleChat(){
         ready=true;Gate.Visibility=Visibility.Collapsed;Shell.Visibility=Visibility.Visible;
-        Network.Text="Проверка интерфейса";current=1;
-        string[] titles={"Избранное","Дизайн","Новости проекта","Команда"};
-        long n=0;
-        foreach(var title in titles){
-            long id=++n;
-            var m=Obj("message",new {id,chat_id=1,date=DateTimeOffset.Now.ToUnixTimeSeconds(),is_outgoing=n%2==0,
-                content=Obj("messageText",new{text=Obj("formattedText",new{text=new[]{"Проверка переписки","Сообщения и вложения","ZephyrGram для Windows","Нативный клиент на TDLib"}[n-1]})})});
-            chats[id]=new Chat{Id=id,Title=title,Order=10-id,Last=m,Unread=id==3?2:0,Type="Личный чат"};messages[id]=m;
+        Network.Visibility=Earlier.Visibility=More.Visibility=Visibility.Collapsed;current=1;
+        users[me]="Саша Орлов";UpdateTabs();
+        string[] titles={"Мария Лебедева","Дизайн","Андрей Соколов","Семья","Катя","Книжный клуб","Иван Петров","Путешествия","Оля"};
+        string[] previews={"Тогда до завтра!","Макеты уже в папке","Голосовое сообщение","Мама: Мы дома","Спасибо за фотографии!","В субботу обсуждаем новую книгу","Уже в пути","Выходные в Карелии","Отлично!"};
+        var now=DateTimeOffset.Now.ToUnixTimeSeconds();
+        JsonNode Sample(long id,string text,int minutes,bool mine=false,long chat=1)=>Obj("message",new{id,chat_id=chat,date=now-minutes*60,is_outgoing=mine,
+            content=Obj("messageText",new{text=Obj("formattedText",new{text})})});
+        for(int i=0;i<titles.Length;i++){
+            int id=i+1;
+            chats[id]=new Chat{Id=id,User=id,Title=titles[i],Order=20-id,Last=Sample(1,previews[i],i*i+2,false,id),LastRead=4,
+                Unread=id==3?2:id==6?7:0,Muted=id==6,Type="Личный чат"};
         }
+        messages[1]=Sample(1,"Привет! Как насчёт прогулки завтра?",14);
+        messages[2]=Sample(2,"Давай! Встретимся у парка?",12,true);
+        messages[3]=Sample(3,"Да, у главного входа. Потом можно зайти в новую кофейню на набережной. Тебе удобно в одиннадцать?",9);
+        messages[4]=Sample(4,"Да, отлично!",5,true);
+        messages[5]=Sample(5,previews[0],2);
+        Presence(1,Obj("userStatusOnline",new{}));
         ListChats();Sub();ChatName.Text=titles[0];Empty.Visibility=Visibility.Collapsed;Conversation.Visibility=Visibility.Visible;Draw(true);
     }
 }

@@ -15,7 +15,7 @@ public partial class Main {
         foreach(var (id,name) in folders){
             var count=folderCounts.GetValueOrDefault(id);
             var b=Act(name+(opts.FolderCounts&&count>0?"  "+count:""),()=>{
-                Tabs(false);folderId=id;All.Background=Brushes.Transparent;DrawFolders();ListChats();LoadMore(null,null);
+                Tabs(false);folderId=id;UpdateTabs();DrawFolders();ListChats();LoadMore(null,null);
             });
             bool active=id==folderId;
             b.FontSize=13;b.Padding=new Thickness(10,6,10,6);

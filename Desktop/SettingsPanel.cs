@@ -1,12 +1,29 @@
 using System.Text.RegularExpressions;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+
 namespace Zephyr;
 public partial class Main {
+    static readonly Brush SettingsBackground=SettingsBrush(240,242,245);
+    static readonly Brush SettingsDivider=SettingsBrush(228,233,238);
+    static readonly Brush SettingsHover=SettingsBrush(244,247,250);
+    static readonly Brush SettingsSelection=SettingsBrush(227,241,251);
+    static readonly Brush SettingsTrack=SettingsBrush(164,176,188);
+    static readonly ControlTemplate SettingsSwitchTemplate=CreateSettingsSwitchTemplate();
+    const string SettingsVersion="0.2.13 Preview 3";
+
+    static Brush SettingsBrush(byte red,byte green,byte blue){
+        var brush=new SolidColorBrush(Color.FromRgb(red,green,blue));
+        brush.Freeze();
+        return brush;
+    }
+
     string statusStore="";
     void StoreClick(object s,RoutedEventArgs e)=>Panel(2);
     void AiClick(object s,RoutedEventArgs e)=>Panel(4);
     static TextBlock Txt(string text,int size=14,bool bold=false)=>new(){
         Text=text,TextWrapping=TextWrapping.Wrap,FontSize=size,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,
-        Foreground=bold?Brushes.MidnightBlue:Brushes.DarkSlateGray,Margin=new Thickness(0,5,0,6)};
+        Foreground=(Brush)Application.Current.FindResource(bold?"Ink":"Muted"),Margin=new Thickness(0,5,0,6)};
     static Button Act(string label,Action action,bool primary=false){
         var b=new Button{Content=label,Margin=new Thickness(0,5,7,5)};
         if(primary)b.Style=(Style)Application.Current.Resources["Primary"];
@@ -14,58 +31,218 @@ public partial class Main {
     }
     static StackPanel Card(Panel parent,string title,string hint=""){
         var card=new StackPanel();
-        parent.Children.Add(new Border{Background=Brushes.White,Padding=new Thickness(18,10,18,14),Margin=new Thickness(0,0,0,12),Child=card,CornerRadius=new CornerRadius(14)});
-        card.Children.Add(Txt(title,16,true));if(hint.Length>0)card.Children.Add(Txt(hint));return card;
+        parent.Children.Add(new Border{
+            Background=Brushes.White,BorderBrush=SettingsDivider,BorderThickness=new Thickness(0,0,0,1),
+            Padding=new Thickness(18,9,18,10),Margin=new Thickness(0,0,0,10),Child=card
+        });
+        var heading=Txt(title,15,true);
+        heading.Foreground=(Brush)Application.Current.FindResource("Accent");
+        AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level2);
+        card.Children.Add(heading);
+        if(hint.Length>0)card.Children.Add(Txt(hint,13));
+        return card;
     }
     static WrapPanel Row(Panel p,params UIElement[] items){
         var row=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
         foreach(var item in items)row.Children.Add(item);p.Children.Add(row);return row;
     }
     static CheckBox Toggle(Panel p,string name,bool value,Action<bool> apply=null){
-        var b=new CheckBox{Content=name,FontSize=14,IsChecked=value,Margin=new Thickness(0,7,12,7),VerticalContentAlignment=VerticalAlignment.Center};
-        b.Click+=(_,_)=>apply?.Invoke(b.IsChecked==true);p.Children.Add(b);return b;
+        var label=new TextBlock{Text=name,TextWrapping=TextWrapping.Wrap};
+        var b=new CheckBox{
+            Content=label,FontSize=14,IsChecked=value,MinHeight=42,Cursor=Cursors.Hand,
+            Foreground=(Brush)Application.Current.FindResource("Ink"),Template=SettingsSwitchTemplate
+        };
+        AutomationProperties.SetName(b,name);
+        b.Click+=(_,_)=>apply?.Invoke(b.IsChecked==true);
+        p.Children.Add(b);
+        return b;
+    }
+
+    static ControlTemplate CreateSettingsSwitchTemplate(){
+        var row=new FrameworkElementFactory(typeof(Border),"SwitchRow");
+        row.SetValue(Border.BackgroundProperty,Brushes.Transparent);
+        row.SetValue(Border.BorderBrushProperty,SettingsDivider);
+        row.SetValue(Border.BorderThicknessProperty,new Thickness(0,0,0,1));
+        row.SetValue(Border.PaddingProperty,new Thickness(0,8,1,8));
+
+        var layout=new FrameworkElementFactory(typeof(DockPanel));
+        row.AppendChild(layout);
+
+        var track=new FrameworkElementFactory(typeof(Border),"SwitchTrack");
+        track.SetValue(DockPanel.DockProperty,Dock.Right);
+        track.SetValue(FrameworkElement.WidthProperty,36d);
+        track.SetValue(FrameworkElement.HeightProperty,20d);
+        track.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+        track.SetValue(FrameworkElement.MarginProperty,new Thickness(12,0,0,0));
+        track.SetValue(Border.CornerRadiusProperty,new CornerRadius(10));
+        track.SetValue(Border.BackgroundProperty,SettingsTrack);
+        layout.AppendChild(track);
+
+        var thumb=new FrameworkElementFactory(typeof(Border),"SwitchThumb");
+        thumb.SetValue(FrameworkElement.WidthProperty,14d);
+        thumb.SetValue(FrameworkElement.HeightProperty,14d);
+        thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Left);
+        thumb.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+        thumb.SetValue(FrameworkElement.MarginProperty,new Thickness(3,0,3,0));
+        thumb.SetValue(Border.CornerRadiusProperty,new CornerRadius(7));
+        thumb.SetValue(Border.BackgroundProperty,Brushes.White);
+        track.AppendChild(thumb);
+
+        var content=new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+        layout.AppendChild(content);
+
+        var template=new ControlTemplate(typeof(CheckBox)){VisualTree=row};
+        var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};
+        hover.Setters.Add(new Setter(Border.BackgroundProperty,SettingsHover,"SwitchRow"));
+        template.Triggers.Add(hover);
+        var focused=new Trigger{Property=UIElement.IsKeyboardFocusedProperty,Value=true};
+        focused.Setters.Add(new Setter(Border.BackgroundProperty,SettingsHover,"SwitchRow"));
+        template.Triggers.Add(focused);
+        var on=new Trigger{Property=ToggleButton.IsCheckedProperty,Value=true};
+        on.Setters.Add(new Setter(Border.BackgroundProperty,new DynamicResourceExtension("Accent"),"SwitchTrack"));
+        on.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Right,"SwitchThumb"));
+        template.Triggers.Add(on);
+        var disabled=new Trigger{Property=UIElement.IsEnabledProperty,Value=false};
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty,0.5,"SwitchRow"));
+        template.Triggers.Add(disabled);
+        return template;
     }
     static TextBox Entry(Panel p,string label,string value="",bool multi=false){
         p.Children.Add(Txt(label,13,true));
         var input=new TextBox{Text=value,AcceptsReturn=multi,TextWrapping=multi?TextWrapping.Wrap:TextWrapping.NoWrap,
-            MinHeight=multi?76:36,MaxHeight=156,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.AliceBlue,Margin=new Thickness(0,0,0,6)};
+            MinHeight=multi?76:36,MaxHeight=156,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=SettingsHover,Margin=new Thickness(0,0,0,6)};
+        AutomationProperties.SetName(input,label);
         p.Children.Add(input);return input;
     }
     static ComboBox Select(Panel p,string title,string[] items,int selected=0,Action<int> change=null){
         p.Children.Add(Txt(title,13,true));
-        var field=new ComboBox{ItemsSource=items,SelectedIndex=selected,Padding=new Thickness(10,6,6,6),Margin=new Thickness(0,0,0,6)};
+        var field=new ComboBox{ItemsSource=items,SelectedIndex=selected,MinHeight=34,Padding=new Thickness(10,6,6,6),
+            Margin=new Thickness(0,0,0,7),BorderBrush=SettingsDivider,Background=Brushes.White};
+        AutomationProperties.SetName(field,title);
         field.SelectionChanged+=(_,_)=>change?.Invoke(field.SelectedIndex);p.Children.Add(field);return field;
     }
     static Window Sheet(Window owner,string title,int width=860,int height=680)=>new(){
         Owner=owner,Title=title,Width=Math.Min(width,SystemParameters.WorkArea.Width),Height=Math.Min(height,SystemParameters.WorkArea.Height),
-        MinWidth=560,MinHeight=400,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=new SolidColorBrush(Color.FromRgb(238,244,251)),FontSize=15};
+        MinWidth=Math.Min(560,SystemParameters.WorkArea.Width),MinHeight=Math.Min(400,SystemParameters.WorkArea.Height),
+        WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=SettingsBackground,FontSize=15};
+
+    Border SettingsProfile(Brush accent){
+        var name=users.GetValueOrDefault(me,"ZephyrGram").Trim();
+        if(name.Length==0)name="ZephyrGram";
+        var handle=handles.GetValueOrDefault(me,"");
+        var initial=System.Globalization.StringInfo.GetNextTextElement(name).ToUpperInvariant();
+        var profile=new StackPanel();
+        var avatar=new Border{Width=46,Height=46,CornerRadius=new CornerRadius(23),Background=accent,
+            HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,8)};
+        if(chats.GetValueOrDefault(me)?.Avatar is ImageSource photo){
+            avatar.Background=new ImageBrush(photo){Stretch=Stretch.UniformToFill};
+        }else{
+            avatar.Child=new TextBlock{Text=initial,FontSize=20,Foreground=Brushes.White,FontWeight=FontWeights.SemiBold,
+                HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        }
+        profile.Children.Add(avatar);
+        var account=Txt(name,16,true);
+        account.Margin=new Thickness(0,0,0,4);
+        profile.Children.Add(account);
+        var subtitle=Txt(handle.Length==0?"ZephyrGram для Windows":"@"+handle,12);
+        subtitle.Margin=new Thickness(0);
+        profile.Children.Add(subtitle);
+        return new Border{Child=profile,Padding=new Thickness(18,18,14,14),BorderBrush=SettingsDivider,
+            BorderThickness=new Thickness(0,0,0,1),Margin=new Thickness(0,0,0,8)};
+    }
+
+    static ControlTemplate CreateSettingsNavigationTemplate(){
+        var selection=new FrameworkElementFactory(typeof(Border));
+        selection.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
+        var row=new FrameworkElementFactory(typeof(Border),"NavigationRow");
+        row.SetValue(Border.PaddingProperty,new Thickness(12,9,10,9));
+        selection.AppendChild(row);
+        var content=new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+        row.AppendChild(content);
+        var template=new ControlTemplate(typeof(Button)){VisualTree=selection};
+        var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};
+        hover.Setters.Add(new Setter(Border.BackgroundProperty,SettingsHover,"NavigationRow"));
+        template.Triggers.Add(hover);
+        var selectedHover=new MultiTrigger();
+        selectedHover.Conditions.Add(new System.Windows.Condition(UIElement.IsMouseOverProperty,true));
+        selectedHover.Conditions.Add(new System.Windows.Condition(FrameworkElement.TagProperty,true));
+        selectedHover.Setters.Add(new Setter(Border.BackgroundProperty,SettingsSelection,"NavigationRow"));
+        template.Triggers.Add(selectedHover);
+        return template;
+    }
+
     void Panel(int start){
         if(store==null)return;
-        var w=Sheet(this,"ZephyrGram  ·  Windows");
-        var root=new DockPanel();w.Content=root;
-        var nav=new StackPanel{Width=206,Background=Brushes.White};
-        root.Children.Add(nav);
-        nav.Children.Add(new TextBlock{Text="ZephyrGram",FontSize=21,FontWeight=FontWeights.Bold,Foreground=Brushes.MidnightBlue,Margin=new Thickness(18,24,0,22)});
-        var body=new StackPanel{Margin=new Thickness(22,16,22,18)};
-        var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};root.Children.Add(scroll);
+        var w=Sheet(this,"Настройки · ZephyrGram");
+        var ink=(Brush)FindResource("Ink");
+        var accent=(Brush)FindResource("Accent");
+        var root=new Grid{UseLayoutRounding=true};w.Content=root;
+        root.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(218)});
+        root.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        var nav=new StackPanel{Background=Brushes.White};
+        nav.Children.Add(SettingsProfile(accent));
+        var side=new Border{Background=Brushes.White,BorderBrush=SettingsDivider,BorderThickness=new Thickness(0,0,1,0),
+            Child=new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
+        root.Children.Add(side);
+
+        var main=new DockPanel();
+        Grid.SetColumn(main,1);
+        root.Children.Add(main);
+        var heading=Txt("",22,true);
+        heading.Margin=new Thickness(16,0,16,0);
+        heading.VerticalAlignment=VerticalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level1);
+        var header=new Border{Child=heading,MinHeight=54,Background=Brushes.White,BorderBrush=SettingsDivider,
+            BorderThickness=new Thickness(0,0,0,1)};
+        DockPanel.SetDock(header,Dock.Top);
+        main.Children.Add(header);
+        var body=new StackPanel{Margin=new Thickness(12,12,12,2)};
+        var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        main.Children.Add(scroll);
+
         string[] labels={"Оформление","Призрак","Магазин плагинов","История и фильтры","ИИ-ассистент","Автоответчик","Диагностика"};
+        string[] icons={"\uE713","\uE72E","\uE719","\uE71C","\uE945","\uE724","\uE9D9"};
+        var iconFont=new FontFamily("Segoe MDL2 Assets");
+        var navigationTemplate=CreateSettingsNavigationTemplate();
         var buttons=new List<Button>();
         for(int i=0;i<labels.Length;i++){
-            int n=i;var item=Act(labels[i],()=>Go(n));item.Margin=new Thickness(9,3,9,3);item.Padding=new Thickness(6,12,6,12);
+            int n=i;
+            var content=new DockPanel();
+            var icon=new TextBlock{Text=icons[i],FontFamily=iconFont,FontSize=17,Width=28,VerticalAlignment=VerticalAlignment.Center};
+            content.Children.Add(icon);
+            content.Children.Add(new TextBlock{Text=labels[i],TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
+            var item=Act(labels[i],()=>Go(n));
+            item.Content=content;
+            item.Template=navigationTemplate;
+            item.Margin=new Thickness(7,1,7,1);
+            item.MinHeight=42;
+            item.FontSize=14;
+            AutomationProperties.SetName(item,labels[i]);
             buttons.Add(item);nav.Children.Add(item);
         }
-        var footer=Txt("Windows  ·  0.2.13",12);footer.HorizontalAlignment=HorizontalAlignment.Center;nav.Children.Add(footer);
-        void Go(int index){
-            body.Children.Clear();scroll.ScrollToTop();
+        var footer=Txt(SettingsVersion,12);
+        footer.Margin=new Thickness(18,12,12,16);
+        nav.Children.Add(footer);
+        int section=-1;
+        void Go(int index)=>ShowSection(index,0);
+        void ShowSection(int index,double offset){
+            section=index;
+            body.Children.Clear();
+            scroll.ScrollToVerticalOffset(offset);
             for(int i=0;i<labels.Length;i++){
-                buttons[i].Background=i==index?(Brush)FindResource("Accent"):Brushes.Transparent;
-                buttons[i].Foreground=i==index?Brushes.White:Brushes.DarkSlateGray;
+                bool selected=i==index;
+                buttons[i].Tag=selected;
+                buttons[i].Background=selected?SettingsSelection:Brushes.Transparent;
+                buttons[i].Foreground=selected?accent:ink;
+                buttons[i].FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
             }
-            var h=Txt(labels[index],24,true);h.Margin=new Thickness(2,0,0,16);body.Children.Add(h);
+            heading.Text=labels[index];
             void ShowError(string text)=>MessageBox.Show(w,text,"ZephyrGram");
             void Flag(Panel p,string label,bool value,Action<bool> set)=>Toggle(p,label,value,b=>{set(b);SaveOptions();ApplyStyle();});
             void Choice(Panel p,string label,string[] names,int value,Action<int> set)=>Select(p,label,names,value,n=>{set(n);SaveOptions();ApplyStyle();});
-            void Update()=>Go(index);
+            void Update()=>ShowSection(index,scroll.VerticalOffset);
             if(index==0){
                 var p=Card(body,"Внешний вид");
                 Choice(p,"Заголовок",new[]{"ZephyrGram","Моё имя","Telegram","Мой @username"},opts.TitleMode,x=>opts.TitleMode=x);
@@ -73,7 +250,7 @@ public partial class Main {
                 Flag(p,"Счётчики непрочитанных чатов в папках",opts.FolderCounts,x=>opts.FolderCounts=x);
                 Choice(p,"Праздничное оформление",new[]{"По календарю","Всегда","Никогда"},opts.Holiday,x=>opts.Holiday=x);
                 Flag(p,"Снег в чате",opts.Snow,x=>opts.Snow=x);
-                Choice(p,"Фон диалога",new[]{"Голубой","Мятный","Лавандовый"},opts.Bubble,x=>opts.Bubble=x);
+                Choice(p,"Фон диалога",new[]{"Telegram","Мятный","Лавандовый"},opts.Bubble,x=>opts.Bubble=x);
                 Choice(p,"Форма аватаров",new[]{"Круг","Скруглённый квадрат","Квадрат"},opts.Avatar==23?0:opts.Avatar==10?1:2,x=>opts.Avatar=new[]{23,10,0}[x]);
                 Choice(p,"Размер сообщений",new[]{"13","15","17","19","21"},(opts.FontSize-13)/2,x=>opts.FontSize=13+2*x);
                 Flag(p,"Скруглять сообщения",opts.Cards,x=>opts.Cards=x);
@@ -112,7 +289,7 @@ public partial class Main {
                 Toggle(p,"Обновлять установленные плагины каждые 3 часа",opts.AutoUpdates,x=>{opts.AutoUpdates=x;SaveOptions();});
                 Row(p,Act("Проверить обновления",async()=>{
                     try{await store.Refresh(true);statusStore="";}catch(Exception ex){statusStore=ex.Message;}
-                    if(w.IsVisible)Go(2);
+                    if(w.IsVisible&&section==2)Update();
                 }),Act("Исходники",()=>Browse("https://github.com/gnsd26/ZephyrGram-Plugins/tree/desktop/windows")));
                 foreach(var plugin in store.Index.Plugins){
                     var id=plugin.Id;int installed=store.Version(id);
@@ -160,7 +337,7 @@ public partial class Main {
             }else if(index==4)AssistantPage(w,body,Go);
             else if(index==5)AutoPage(w,body,Go);
             else{
-                var p=Card(body,"ZephyrGram · 0.2.13",Network.Text+" · TDLib 1.8.71 · "+chats.Count+" чатов");
+                var p=Card(body,"ZephyrGram · "+SettingsVersion,Network.Text+" · TDLib 1.8.71 · "+chats.Count+" чатов");
                 Row(p,Act("Проверить выпуск",async()=>await Run(()=>FindUpdate(true))));
                 Row(p,Act("Сбросить настройки",()=>{
                     if(MessageBox.Show(w,"Сбросить настройки, ключ ИИ, диалог ассистента, фильтры и правила автоответчика? Плагины отключатся. История правок и вход в Telegram сохранятся. Облачные данные останутся в хранилище, а ключи к ним на этом ПК будут сброшены. Для удаления из облака сначала отзовите согласие в настройках автоответчика.","ZephyrGram",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;

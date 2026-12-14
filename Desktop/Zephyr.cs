@@ -28,7 +28,7 @@ sealed class Options {
     public bool SaveMenu{get;set;}=true;
     public bool CopyPhoto{get;set;}=true;
     public bool Center{get;set;}
-    public int FontSize{get;set;}=15;
+    public int FontSize{get;set;}=16;
     public int PictureSize{get;set;}=320;
     public int StickerSize{get;set;}=150;
     public int SeekSeconds{get;set;}=10;
@@ -125,9 +125,7 @@ public partial class Main {
             td.Fire("setOption",new {name="online",value=Obj("optionValueBoolean",new {value=!Offline})});
             if(NoTyping&&typingTimer.IsEnabled&&current!=0)td.Fire("sendChatAction",new {chat_id=current,action=Obj("chatActionCancel")});
         }
-        GhostButton.Content=ghost?"Призрак  ✓":"Призрак";
-        GhostButton.Background=ghost?Brushes.DarkSlateBlue:Brushes.AliceBlue;
-        GhostButton.Foreground=ghost?Brushes.White:(Brush)FindResource("Accent");
+        PaintGhost();
         Sub();
     }
     void ApplyStyle(){
@@ -137,9 +135,9 @@ public partial class Main {
         ChatName.TextAlignment=opts.Center?TextAlignment.Center:TextAlignment.Left;
         Subtitle.TextAlignment=ChatName.TextAlignment;
         Subtitle.Visibility=ShowIf(!opts.NoStatus);
-        Conversation.Background=opts.Bubble switch{1=>Brushes.Honeydew,2=>Brushes.Lavender,_=>Brushes.Transparent};
+        PaintWallpaper();
         Compose.FontSize=opts.FontSize;
-        Application.Current.Resources["AvatarRadius"]=(double)opts.Avatar;
+        Application.Current.Resources["AvatarRadius"]=opts.Avatar==23?27.0:(double)opts.Avatar;
         ListChats();Draw(false);
     }
     void FlushJournal(){
