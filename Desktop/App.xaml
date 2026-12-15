@@ -57,5 +57,21 @@
   <Setter Property="BorderBrush" Value="#9DAFB8"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="MinHeight" Value="43"/>
   <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#086DA4"/><Setter Property="BorderThickness" Value="0,0,0,2"/></Trigger></Style.Triggers>
  </Style>
-</Application.Resources>
+ <Style x:Key="PhoneControl" TargetType="Button">
+   <Setter Property="Width" Value="112"/><Setter Property="Foreground" Value="White"/>
+   <Setter Property="Background" Value="#46FFFFFF"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <StackPanel>
+     <Border Name="Ball" Width="62" Height="62" CornerRadius="31" Background="{TemplateBinding Background}">
+      <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="26" Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     </Border>
+     <TextBlock Text="{Binding Content,RelativeSource={RelativeSource TemplatedParent}}" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" Margin="4,9,4,0" Foreground="White"/>
+    </StackPanel>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ball" Property="Opacity" Value=".82"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Ball" Property="Opacity" Value=".6"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Application.Resources>
 </Application>

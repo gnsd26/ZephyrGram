@@ -121,7 +121,12 @@
     <Button Name="PrivacyStrip" Visibility="Collapsed" Click="SecretInfo" Background="#DCF5EE" Foreground="#0E674F" DockPanel.Dock="Top" Margin="12,6,12,0"/>
     <DockPanel Name="Composer" LastChildFill="True" Margin="10,4,10,9" DockPanel.Dock="Bottom">
      <Grid DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="6,0,0,0">
-      <Button Name="VoiceButton" Content="&#xE720;" Style="{StaticResource Round}" FontSize="22" ToolTip="Записать голосовое сообщение" Click="RecordVoice"/>
+      <Button Name="VoiceButton" Content="&#xE720;" Style="{StaticResource Round}" FontSize="22" ToolTip="Нажмите для переключения на кружок, удерживайте для записи голоса" PreviewMouseLeftButtonDown="RecordPress" PreviewMouseLeftButtonUp="RecordRelease" Click="RecordModeClick">
+       <Button.ContextMenu><ContextMenu>
+        <MenuItem Header="Голосовое сообщение" Click="RecordVoice"/>
+        <MenuItem Header="Видеосообщение" Click="RecordRound"/>
+       </ContextMenu></Button.ContextMenu>
+      </Button>
       <Button Name="SendButton" Style="{StaticResource Round}" ToolTip="Отправить · правая кнопка — варианты отправки" Click="Send" Visibility="Collapsed">
        <Button.ContextMenu><ContextMenu>
         <MenuItem Header="Отправить без звука" Click="SendQuiet"/>
@@ -137,7 +142,6 @@
        <DockPanel Name="ContextBar" Visibility="Collapsed" Margin="14,4,4,0"><Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="&#xE711;" Click="CancelContext"/><TextBlock Name="ContextLabel" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/></DockPanel>
        <DockPanel MinHeight="48">
         <Button Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE899;" ToolTip="Стикеры и GIF" Click="PickSticker" VerticalAlignment="Bottom" Margin="4,0,0,4"/>
-        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Foreground="#87929A" FontSize="21" Content="&#xE714;" ToolTip="Записать видеосообщение" AutomationProperties.Name="Записать кружок" Click="RecordRound" VerticalAlignment="Bottom" Margin="0,0,4,4"/>
         <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE723;" ToolTip="Прикрепить файл" Click="Attach" VerticalAlignment="Bottom" Margin="0,0,5,4"/>
         <Grid>
          <TextBlock Name="Placeholder" Text="Сообщение" Foreground="#939CA1" FontSize="16" Margin="4,0" VerticalAlignment="Center" IsHitTestVisible="False"/>

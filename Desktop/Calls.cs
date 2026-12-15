@@ -65,47 +65,64 @@ public partial class Main {
         StopVoicePlayback();
         var p=phone=new Phone{Id=id,User=user,Outgoing=outgoing,Accepted=outgoing,Video=video,CameraOn=video&&outgoing};
         string name=users.GetValueOrDefault(user,chats.Values.FirstOrDefault(c=>c.User==user)?.Title??"Контакт Telegram");
-        var w=p.Window=new Window{Width=video?580:410,Height=video?Math.Min(700,SystemParameters.WorkArea.Height):510,ResizeMode=ResizeMode.CanMinimize,
-            WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=new SolidColorBrush(Color.FromRgb(235,243,255)),
-            Title=video?"ZephyrGram  ·  Видеозвонок":"ZephyrGram  ·  Аудиозвонок",FontFamily=FontFamily,ShowInTaskbar=true};
-        var body=new StackPanel{Margin=new Thickness(22,28,22,18),HorizontalAlignment=HorizontalAlignment.Center};w.Content=body;
-        TextBlock Line(string value,int size,bool bold=false){
-            var t=Txt(value,size,bold);t.TextAlignment=TextAlignment.Center;t.MaxWidth=340;body.Children.Add(t);return t;
-        }
-        Line((outgoing?"ИСХОДЯЩИЙ ":"ВХОДЯЩИЙ ")+(video?"ВИДЕОЗВОНОК":"ЗВОНОК"),12,true);
-        var glyph=Txt(System.Globalization.StringInfo.GetNextTextElement(name.Length==0?"?":name).ToUpperInvariant(),32,true);
-        glyph.VerticalAlignment=VerticalAlignment.Center;glyph.HorizontalAlignment=HorizontalAlignment.Center;glyph.Foreground=Brushes.White;
+        // Palette from Android VoIpGradientLayout.bgBlueGreenDark.
+        var gradient=new LinearGradientBrush(new GradientStopCollection{
+            new(ChatColor(0x2d60d6),0),new(ChatColor(0x2c6adf),.28),new(ChatColor(0x009595),.76),new(ChatColor(0x0291c9),1)},55);
+        var w=p.Window=new Window{Width=video?570:430,Height=Math.Min(665,SystemParameters.WorkArea.Height),
+            MinHeight=Math.Min(450,SystemParameters.WorkArea.Height),MinWidth=380,Background=gradient,
+            WindowStartupLocation=WindowStartupLocation.CenterScreen,Title=video?"ZephyrGram  ·  Видеозвонок":"ZephyrGram  ·  Аудиозвонок",FontFamily=FontFamily};
+        var layout=new Grid();w.Content=layout;
         if(video){
-            w.Content=null;
-            w.Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             p.Picture=new Image{Stretch=Stretch.Uniform};
-            var surface=new Grid{Width=500,Height=Math.Clamp(w.Height-385,140,305),Background=new SolidColorBrush(Color.FromRgb(25,41,54))};
-            surface.Children.Add(glyph);surface.Children.Add(p.Picture);
-            body.Children.Add(surface);
-        }else body.Children.Add(new Border{Width=88,Height=88,Background=(Brush)FindResource("Accent"),CornerRadius=new CornerRadius(44),Child=glyph,Margin=new Thickness(0,12,0,8)});
-        Line(name.TakeText(28),22,true).MaxHeight=60;
-        p.Status=Line(outgoing?"Вызов…":"Ответить на звонок?",16);
-        p.Time=Line("00:00:00",15);
-        p.Keys=Line(video?"Микрофон Windows · камера по выбору":"Звук через устройства Windows",14);
-        var row=Row(body);row.HorizontalAlignment=HorizontalAlignment.Center;row.Margin=new Thickness(0,10,0,0);
-        p.Answer=Act(video?"Ответить с камерой":"Принять",()=>AnswerCall(p,video),true);
+            layout.Children.Add(p.Picture);
+        }
+        var overlay=new Grid{Background=new LinearGradientBrush(new GradientStopCollection{
+            new(Color.FromArgb(95,0,10,26),0),new(Colors.Transparent,.37),new(Colors.Transparent,.56),new(Color.FromArgb(140,0,12,28),1)},90)};
+        layout.Children.Add(overlay);
+        var body=new StackPanel{Margin=new Thickness(10,32,10,0),VerticalAlignment=VerticalAlignment.Top};overlay.Children.Add(body);
+        TextBlock Line(string value,int size,bool bold=false){
+            var t=Txt(value,size,bold);t.TextAlignment=TextAlignment.Center;t.Foreground=Brushes.White;
+            t.MaxWidth=340;t.Margin=new Thickness(0,2,0,3);body.Children.Add(t);return t;
+        }
+        Line(name.TakeText(28),27,true).MaxHeight=65;
+        p.Status=Line(outgoing?"Вызов…":video?"Входящий видеозвонок":"Входящий звонок",16);
+        p.Time=Line("",15);
+        var avatar=new Grid{Width=140,Height=140,Margin=new Thickness(0,0,0,39)};
+        var photo=chats.Values.FirstOrDefault(c=>c.User==user)?.Avatar;
+        avatar.Children.Add(new System.Windows.Shapes.Ellipse{Fill=photo==null?AvatarPaint(user):new ImageBrush(photo){Stretch=Stretch.UniformToFill}});
+        if(photo==null)avatar.Children.Add(new TextBlock{Text=Initials(name),Foreground=Brushes.White,FontSize=50,FontWeight=FontWeights.SemiBold,
+            VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center});
+        overlay.Children.Add(avatar);
+        p.Picture?.SetValue(FrameworkElement.TagProperty,avatar);
+        var bottom=new StackPanel{VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,0,34)};
+        overlay.Children.Add(bottom);
+        p.Keys=new TextBlock{Text=video?"Камера и микрофон Windows":"Микрофон Windows",Foreground=Brushes.White,FontSize=14,
+            Margin=new Thickness(0,0,0,23),TextAlignment=TextAlignment.Center};
+        bottom.Children.Add(p.Keys);
+        var row=Row(bottom);row.HorizontalAlignment=HorizontalAlignment.Center;
+        p.Answer=Act(video?"С камерой":"Принять",()=>AnswerCall(p,video),true);
         p.AudioOnly=Act("Без камеры",()=>AnswerCall(p,false));p.AudioOnly.Visibility=ShowIf(video&&!outgoing);
         p.Camera=Act("Выключить камеру",()=>{
             if(p.Ended)return;
             bool next=p.CameraOn=!p.CameraOn;
-            p.Camera.Content=next?"Выключить камеру":"Включить камеру";
+            p.Camera.Tag=next?"\uE714":"\uE8EA";p.Camera.Content=next?"Выключить камеру":"Включить камеру";
             if(p.Started)EngineWork(p,()=>p.Engine.SetCamera(next));
         });
         p.Camera.Visibility=ShowIf(video&&outgoing);p.Answer.Visibility=ShowIf(!outgoing);
         p.Mute=Act("Выключить микрофон",()=>{
             if(p.Ended)return;
             bool next=p.Muted=!p.Muted;
-            p.Mute.Content=next?"Включить микрофон":"Выключить микрофон";
+            p.Mute.Tag=next?"\uEC54":"\uE720";p.Mute.Content=next?"Включить микрофон":"Выключить микрофон";
             if(p.Started)EngineWork(p,()=>p.Engine.SetMuted(next));
         });
         p.Mute.Visibility=ShowIf(outgoing);
         p.Hang=Act(outgoing?"Отмена":"Отклонить",()=>Finish(p,"Вызов завершён",true));
-        p.Hang.Background=Brushes.Firebrick;p.Hang.Foreground=Brushes.White;
+        void Control(Button button,string icon,Brush fill=null){
+            button.Style=(Style)FindResource("PhoneControl");button.Margin=new Thickness(0);button.Tag=icon;
+            if(fill!=null)button.Background=fill;
+        }
+        Control(p.Answer,video?"\uE714":"\uE717",ChatBrush(0x34c759));Control(p.Hang,"\uE137",ChatBrush(0xff3b30));
+        Control(p.AudioOnly,"\uE717");Control(p.Mute,"\uE720");Control(p.Camera,"\uE714");
         row.Children.Add(p.Answer);row.Children.Add(p.AudioOnly);row.Children.Add(p.Camera);row.Children.Add(p.Mute);row.Children.Add(p.Hang);
         w.Closed+=(_,_)=>{if(!p.Ended)Finish(p,"Вызов завершён",true);};
         p.Clock.Tick+=(_,_)=>{
@@ -164,7 +181,11 @@ public partial class Main {
                     if(p.Video)engine.Video+=frame=>{
                         if(System.Threading.Interlocked.Exchange(ref p.Drawing,1)!=0)return;
                         Dispatcher.BeginInvoke(new Action(()=>{
-                            if(!p.Ended)p.Picture.Source=frame;
+                            if(!p.Ended){
+                                ((Grid)p.Picture.Tag).Visibility=Visibility.Collapsed;
+                                p.Window.Background=ChatBrush(0x191f26);
+                                p.Picture.Source=frame;
+                            }
                             System.Threading.Volatile.Write(ref p.Drawing,0);
                         }));
                     };

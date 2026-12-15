@@ -11,7 +11,7 @@ public partial class Main {
     void AiQuickActions(){
         if(!chats.TryGetValue(current,out var c)||!CanUseAi(c)||c.Id==me||c.Id==777000||bots.Contains(c.User))return;
         if(!Active("ai_autoreply")||opts.Host==""||opts.Model==""){Panel(5);return;}
-        var w=Sheet(this,"ИИ · "+c.Title,580,640);var body=new StackPanel{Margin=new Thickness(20)};w.Content=new ScrollViewer{Content=body};
+        var w=Sheet(this,"ИИ · "+c.Title,570,700);var body=new StackPanel{Margin=new Thickness(10)};w.Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var mode=opts.Replies.GetValueOrDefault(c.Id,new Mode(1,"",0,6,0,true,false));
         void SetMode(int kind){
             if(kind==2&&MessageBox.Show(w,"Разрешить автоматическую отправку ответов в этот чат?","Автоответчик",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -19,17 +19,30 @@ public partial class Main {
             if(kind==0)opts.Replies.Remove(c.Id);else opts.Replies[c.Id]=mode with{Kind=kind};
             SaveOptions();ShowDraft();Sub();w.Close();
         }
-        body.Children.Add(Txt("Автоответчик",19,true));
-        body.Children.Add(Txt(opts.Running?"Активен для выбранных чатов. Входящие сообщения и выбранный контекст передаются вашему ИИ-серверу.":"Обработка сейчас выключена. Включите её в общих настройках автоответчика.",14));
-        body.Children.Add(Txt("Текущий режим · "+(opts.Replies.GetValueOrDefault(c.Id)?.Kind switch{1=>"только черновики",2=>"автоматические ответы",_=>"отключён"}),14,true));
-        body.Children.Add(Act("Общие настройки",()=>{w.Close();Panel(5);}));
-        body.Children.Add(Txt("Режим этого чата",15,true));
-        body.Children.Add(Act("Отключить",()=>SetMode(0)));
-        body.Children.Add(Act("Только черновики",()=>SetMode(1)));
-        body.Children.Add(Act("Автоматические ответы",()=>SetMode(2)));
-        body.Children.Add(Act("Общение",()=>AiConversationPage(w,c.Id)));
-        body.Children.Add(Act("Модель и медиа",()=>AiChatSettingsPage(w,c.Id)));
-        body.Children.Add(Act("Изучить мой стиль",async()=>{
+        void Option(Panel parent,string title,string icon,Action run,bool warning=false){
+            var row=new DockPanel{LastChildFill=true};
+            var color=(Brush)FindResource("Muted");
+            row.Children.Add(new TextBlock{Text=icon,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=17,Width=40,
+                VerticalAlignment=VerticalAlignment.Center,Foreground=icon=="\uE73E"?(Brush)FindResource("Accent"):color});
+            row.Children.Add(new TextBlock{Text=title,FontSize=15,FontWeight=FontWeights.Normal,
+                Foreground=warning?Brushes.Firebrick:(Brush)FindResource("Ink")});
+            var action=new Button{Content=row,Style=(Style)FindResource("Flat"),HorizontalContentAlignment=HorizontalAlignment.Left,
+                Padding=new Thickness(1,11,0,11)};
+            action.Click+=(_,_)=>run();
+            parent.Children.Add(action);
+        }
+        var modes=Card(body,"Автоответчик",opts.Running?"Входящие сообщения и выбранный контекст передаются вашему ИИ-серверу.":"Обработка выключена. Включите её в общих настройках автоответчика.");
+        var selected=opts.Replies.GetValueOrDefault(c.Id)?.Kind??0;
+        string Radio(int id)=>id==selected?"\uE73E":"\uEA3A";
+        Option(modes,"Отключить",Radio(0),()=>SetMode(0));
+        Option(modes,"Только черновики",Radio(1),()=>SetMode(1));
+        Option(modes,"Автоматические ответы",Radio(2),()=>SetMode(2));
+        var settings=Card(body,"Настройки чата");
+        Option(settings,"Общение","\uE8BD",()=>AiConversationPage(w,c.Id));
+        Option(settings,"Модель и медиа","\uE91B",()=>AiChatSettingsPage(w,c.Id));
+        Option(settings,"Общие настройки","\uE713",()=>{w.Close();Panel(5);});
+        var style=Card(body,"Как вы отвечаете");
+        Option(style,"Изучить мой стиль","\uE70F",async()=>{
             if(c.Ttl!=0){MessageBox.Show(w,"Отключите таймер удаления сообщений перед изучением стиля.");return;}
             if(MessageBox.Show(w,"Сохранить до 12 ваших сообщений из этого чата в защищённой локальной памяти? При ответах автоответчика примеры будут отправляться настроенному ИИ-серверу.","Память стиля",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             try{
@@ -39,11 +52,11 @@ public partial class Main {
                 if(examples.Count==0){MessageBox.Show(w,"Подходящих сообщений не найдено.");return;}
                 LoadAiStyle();aiStyleExamples[c.Id]=examples;SaveAiStyle();MessageBox.Show(w,"Сохранено примеров: "+examples.Count);
             }catch(Exception ex){Error(ex);}
-        }));
-        body.Children.Add(Act("Удалить память стиля",()=>{
+        });
+        Option(style,"Удалить память стиля","\uE74D",()=>{
             if(MessageBox.Show(w,"Удалить локальные примеры стиля этого чата?","Память стиля",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             LoadAiStyle();aiStyleExamples.Remove(c.Id);SaveAiStyle();CancelReply(c.Id);MessageBox.Show(w,"Память стиля удалена.");
-        }));
+        },true);
         if(test){w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=w.Top=-30000;w.ShowActivated=false;w.ShowInTaskbar=false;w.Show();Capture("ai-quick.png",w);w.Close();}else w.ShowDialog();
     }
     string AiStylePrompt(long chat){

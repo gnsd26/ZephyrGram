@@ -137,6 +137,20 @@ public partial class Main:Window {
     async Task Run(Func<Task> action){try{await action();}catch(Exception ex){Error(ex);}}
     static void Browse(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
     void OpenApi(object sender,RoutedEventArgs e)=>Browse("https://my.telegram.org/apps");
+    bool roundMode,shortTap;
+    long pressedAt;
+    void RecordPress(object s,MouseButtonEventArgs e){pressedAt=Environment.TickCount64;shortTap=false;}
+    void RecordRelease(object s,MouseButtonEventArgs e){shortTap=Environment.TickCount64-pressedAt<250&&VoiceButton.IsMouseOver;}
+    void RecordModeClick(object s,RoutedEventArgs e){
+        if(shortTap){
+            shortTap=false;roundMode=!roundMode;
+            VoiceButton.Content=roundMode?"\uE714":"\uE720";
+            VoiceButton.ToolTip=roundMode?"Нажмите для переключения на голос, удерживайте для записи кружка":"Нажмите для переключения на кружок, удерживайте для записи голоса";
+            Say(roundMode?"Видеосообщение · удерживайте и отпустите для записи":"Голосовое сообщение · удерживайте и отпустите для записи");
+            return;
+        }
+        if(roundMode)RecordRound(s,e);else RecordVoice(s,e);
+    }
     void AccountsClick(object s,RoutedEventArgs e)=>OpenAccounts();
     void AuthKey(object sender,KeyEventArgs e){if(e.Key==Key.Enter&&Next.IsEnabled)Submit(null,null);}
     void ResetApi(object sender,RoutedEventArgs e){
