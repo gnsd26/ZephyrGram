@@ -7,7 +7,7 @@ public partial class Main {
         var p=Card(body,"Подключение","Совместимый с OpenAI сервер. Ключ хранится под защитой Windows. HTTPS или локальный HTTP.");
         var host=Entry(p,"Сервер, например https://example.org/v1",opts.Host);
         p.Children.Add(Txt("Ключ API · не передавайте его собеседникам",13,true));
-        var key=new PasswordBox{Password=opts.Token,Padding=new Thickness(9),Background=Brushes.AliceBlue,BorderThickness=new Thickness(0)};
+        var key=new PasswordBox{Password=opts.Token,Padding=new Thickness(9),Background=BrushOf("AyuField"),Foreground=BrushOf("Ink"),BorderThickness=new Thickness(0)};
         p.Children.Add(key);
         var model=Entry(p,"Модель",opts.Model);
         var prompt=Entry(p,"Инструкция ассистенту и автоответчику",opts.SystemPrompt,true);

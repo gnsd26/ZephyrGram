@@ -88,7 +88,7 @@ public partial class Main {
         var hash=Enumerable.Range(0,36).Select(i=>(byte)(i*13)).ToArray();
         void State(string state)=>Update(Obj("updateSecretChat",new{secret_chat=Obj("secretChat",new{id=123,state=Obj("secretChatState"+state),key_hash=hash})}));
         State("Pending");
-        if(Composer.IsEnabled||!c.Protected||c.Preview!="Секретный чат")throw new InvalidDataException("Pending secret");
+        if(Composer.IsEnabled||!c.Protected||c.Preview!=L("Secret chat","Секретный чат"))throw new InvalidDataException("Pending secret");
         State("Ready");Update(Obj("updateChatMessageAutoDeleteTime",new{chat_id=current,message_auto_delete_time=30}));
         Update(Obj("updateChatHasProtectedContent",new{chat_id=current,has_protected_content=false}));
         if(!Composer.IsEnabled||c.Ttl!=30||!c.Protected||KeyText(hash).Split('\n').Length!=4)throw new InvalidDataException("Secret key");

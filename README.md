@@ -6,6 +6,7 @@ Features are inspired by [AyuGram](https://github.com/AyuGram), but they are re-
 
 > **Android [0.2.11](RELEASE-0.2.11.md) · Windows x64 [0.2.12](https://github.com/gnsd26/ZephyrGram/releases/tag/windows-0.2.12) · [Desktop setup](Desktop/README.md)**
 >
+> Windows [0.2.13 Preview 6](Desktop/RELEASE-0.2.13-preview.6.md) adds an AyuGram-style desktop layout, a vertical folder bar, a redesigned menu and an English/Russian language selector.
 > Windows [0.2.13 Preview 5](Desktop/RELEASE-0.2.13-preview.5.md) introduces experimental video calls, group voice chats, video notes and per-chat AI controls. Recording video notes and extracting AI frames require FFmpeg.
 > Windows [0.2.13 Preview 4](Desktop/RELEASE-0.2.13-preview.4.md) adds automatic public MTProto selection for Russian IPs, local account switching, scheduled text messages and chat appearance settings. [Android comparison](Desktop/PARITY.md)
 > Windows [0.2.13 Preview 3](Desktop/RELEASE-0.2.13-preview.3.md) brings the Android light theme, chat wallpaper and navigation to the two-pane desktop client.

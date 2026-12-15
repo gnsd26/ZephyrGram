@@ -34,7 +34,7 @@ public partial class Main {
         opts.SaveEdited=opts.SaveDeleted=true;Remember(first);
         Changed(1,5,Incoming(5,"Тест")["content"]);Changed(1,5,null);FlushJournal();
         Check(Restore("history",new List<HistoryItem>()).Count==2,"Encrypted journal");
-        Draw(false);Check(Bubbles.Children.OfType<Border>().Any(b=>b.Background==Brushes.FloralWhite),"Deleted text in conversation");
+        Draw(false);Check(Bubbles.Children.OfType<Border>().Any(b=>b.Child is StackPanel content&&content.Children.OfType<TextBlock>().Any(label=>label.Text=="Тест")),"Deleted text in conversation");
         async Task Idle(){
             for(int i=0;i<100&&running.Count!=0;i++)await Task.Delay(30);
             Check(running.Count==0,"Auto timeout");

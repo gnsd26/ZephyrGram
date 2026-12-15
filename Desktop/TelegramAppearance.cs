@@ -115,6 +115,12 @@ public partial class Main {
         };
     }
     void PaintChatWallpaper(Panel panel,UIElement highlight,Shape pattern){
+        if(night&&!opts.UseWallpaperImage&&opts.WallpaperColor==null&&WallpaperPreset==0){
+            panel.Background=(Brush)FindResource("AyuBase");highlight.Visibility=Visibility.Collapsed;
+            pattern.Visibility=ShowIf(opts.WallpaperPattern==true);
+            if(pattern.Visibility==Visibility.Visible)pattern.Fill=Doodles.Value;
+            return;
+        }
         panel.Background=ChatWallpaperBackground();
         bool hasPhoto=opts.UseWallpaperImage&&LoadWallpaperImage()!=null;
         highlight.Visibility=ShowIf(!hasPhoto&&opts.WallpaperColor==null&&WallpaperPreset==0);
@@ -132,73 +138,18 @@ public partial class Main {
         return new CornerRadius(radius,radius,mine?tip:radius,mine?radius:tip);
     }
     void PaintGhost(){
-        XNamespace android="http://schemas.android.com/apk/res/android";
-        var icon=new Canvas{Width=24,Height=24,IsHitTestVisible=false};
-        Brush color=ghost?(Brush)FindResource("Accent"):(Brush)FindResource("Ink");
-        foreach(var path in AndroidResource(ghost?"GhostOn":"GhostOff").Elements("path")){
-            var shape=new ShapePath{Data=Geometry.Parse(path.Attribute(android+"pathData").Value)};
-            if(path.Attribute(android+"strokeWidth") is XAttribute width){
-                shape.Stroke=color;shape.StrokeThickness=double.Parse(width.Value,CultureInfo.InvariantCulture);
-                shape.StrokeLineJoin=PenLineJoin.Round;
-            }else shape.Fill=color;
-            icon.Children.Add(shape);
-        }
-        GhostButton.Content=icon;
-        GhostButton.ToolTip=(ghost?"Призрак включён":"Призрак выключен")+" · правый щелчок для настройки";
+        if(Drawer.Visibility==Visibility.Visible)BuildDrawer();
     }
     void GhostDetails(object sender,MouseButtonEventArgs e){e.Handled=true;Panel(1);}
     void SearchMode(bool active){
-        SidebarTitle.Visibility=ShowIf(!active);GlobalSearch.Visibility=ShowIf(active);
         if(active){Query.Focus();Query.SelectAll();}else Query.Clear();
     }
-    void ToggleSearch(object s,RoutedEventArgs e)=>SearchMode(GlobalSearch.Visibility!=Visibility.Visible);
-    void ScrollFolders(object sender,MouseWheelEventArgs e){
-        var viewer=(ScrollViewer)sender;
-        viewer.ScrollToHorizontalOffset(viewer.HorizontalOffset-e.Delta);e.Handled=true;
-    }
-    void UpdateTabs(){
-        void Tab(Button b,bool selected){
-            b.Background=Brushes.Transparent;
-            b.Foreground=(Brush)FindResource(selected?"Accent":"Muted");
-            var label=new TextBlock{Text=b==Book?"Контакты":archive?"← Чаты":"Чаты"};
-            b.Content=new Border{Child=label,Padding=new Thickness(3,9,3,9),
-                BorderThickness=new Thickness(0,0,0,3),BorderBrush=selected?b.Foreground:Brushes.Transparent};
-            b.Padding=new Thickness(8,0,8,0);
-        }
-        Tab(All,!listingContacts&&folderId==0);Tab(Book,listingContacts);
-    }
+    void ToggleSearch(object s,RoutedEventArgs e){SearchMode(false);Query.Focus();}
+    void UpdateTabs()=>DrawFolders();
     void DismissDrawer(object s,MouseButtonEventArgs e)=>Drawer.Visibility=Visibility.Collapsed;
     void ToggleDrawer(object s,RoutedEventArgs e){
         if(Drawer.Visibility==Visibility.Visible){Drawer.Visibility=Visibility.Collapsed;return;}
-        DrawerItems.Children.Clear();
-        var name=users.GetValueOrDefault(me,"ZephyrGram");
-        DrawerName.Text=name;DrawerAccount.Text=handles.GetValueOrDefault(me,"") is {Length:>0} handle?"@"+handle:"ZephyrGram";
-        DrawerInitial.Text=string.IsNullOrWhiteSpace(name)?"Z":StringInfo.GetNextTextElement(name).ToUpperInvariant();
-        void Item(string icon,string title,Action handler){
-            var row=new StackPanel{Orientation=Orientation.Horizontal};
-            row.Children.Add(new TextBlock{Text=icon,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=18,Width=44,Foreground=(Brush)FindResource("Muted"),VerticalAlignment=VerticalAlignment.Center});
-            row.Children.Add(new TextBlock{Text=title,FontSize=15,FontWeight=FontWeights.SemiBold});
-            var action=new Button{Content=row,Style=(Style)FindResource("Flat"),HorizontalContentAlignment=HorizontalAlignment.Left,
-                Padding=new Thickness(20,12,10,12),Foreground=(Brush)FindResource("Ink")};
-            action.Click+=(_,_)=>{Drawer.Visibility=Visibility.Collapsed;handler();};DrawerItems.Children.Add(action);
-        }
-        void Divider()=>DrawerItems.Children.Add(new Border{Height=1,Background=Brushes.Gainsboro,Margin=new Thickness(0,5,0,5)});
-        Item("\uE716","Аккаунты",OpenAccounts);
-        Item("\uE77B","Контакты",()=>Contacts(null,null));
-        Item("\uE717","Звонки",CallLog);
-        Item("\uE734","Избранное",()=>Saved(null,null));
-        Item("\uE7B8",archive?"Все чаты":"Архив",()=>{if(archive)Tabs(false);else Archive();});
-        Item("\uE774","Прокси",OpenProxy);
-        Divider();
-        Item("\uE713","Настройки ZephyrGram",()=>Panel(0));
-        Item("\uE72E","Призрак",()=>Panel(1));
-        Item("\uE74C","Магазин плагинов",()=>Panel(2));
-        Item("\uE8BD","История и фильтры",()=>Panel(3));
-        Item("\uE8F2","ИИ-ассистент",()=>Panel(4));
-        Item("\uE8F5","Автоответчик",()=>Panel(5));
-        Divider();
-        Item("\uE712","Другие действия",()=>Settings(MenuButton,null));
-        Drawer.Visibility=Visibility.Visible;
+        BuildDrawer();Drawer.Visibility=Visibility.Visible;
     }
     static string Initials(string title){
         var parts=title.Split(' ',StringSplitOptions.RemoveEmptyEntries);

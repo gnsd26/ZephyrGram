@@ -16,7 +16,7 @@ public partial class Main:Window {
     readonly bool test=Environment.GetCommandLineArgs().Contains("--self-test");
     Forms.NotifyIcon tray;
     public Main(){
-        InitializeComponent();
+        InitializeComponent();ReadInterface();
         if(test){IsHitTestVisible=false;ShowInTaskbar=false;ShowActivated=false;WindowStartupLocation=WindowStartupLocation.Manual;Left=-30000;Top=-30000;}
         Compose.TextChanged+=(_,_)=>{
             bool empty=string.IsNullOrWhiteSpace(Compose.Text);
@@ -26,12 +26,13 @@ public partial class Main:Window {
         History.ScrollChanged+=(_,_)=>ReadVisible();
         PreviewKeyDown+=(_,e)=>{
             if(e.Key==Key.Escape&&Drawer.Visibility==Visibility.Visible){Drawer.Visibility=Visibility.Collapsed;e.Handled=true;return;}
+            if(ready&&e.Key==Key.Escape&&Query.Text==""&&!Query.IsKeyboardFocusWithin&&SearchBar.Visibility!=Visibility.Visible&&editId==0&&replyId==0){CloseChat();e.Handled=true;return;}
             if(!ready||Keyboard.Modifiers!=ModifierKeys.Control)return;
             if(e.Key==Key.K){Drawer.Visibility=Visibility.Collapsed;SearchMode(true);e.Handled=true;}
             if(e.Key==Key.F&&current!=0){SearchInChat(null,null);e.Handled=true;}
         };
         Loaded+=Start;
-        StateChanged+=(_,_)=>{if(ready&&opts.Tray&&WindowState==WindowState.Minimized)Hide();};
+        StateChanged+=(_,_)=>{ZoomWindow.Content=WindowState==WindowState.Maximized?"\uE923":"\uE922";if(ready&&opts.Tray&&WindowState==WindowState.Minimized)Hide();};
         Closing+=async (_,e)=>{
             if(done)return;
             e.Cancel=true;
@@ -99,13 +100,15 @@ public partial class Main:Window {
         Auth(Obj("authorizationStateWaitOtherDeviceConfirmation",new{link="tg://login?token=sample"}));
         Capture("qr.png");
         me=99;users[2]="Тест";LoadFeatures(root);
+        Width=691;Height=869;
         SampleChat();
         await Task.Delay(350);
         Capture("chat.png");
-        ToggleDrawer(null,null);Capture("drawer.png");ToggleDrawer(null,null);
+        await CaptureAyu();
+
         SearchMode(true);Query.Text="Мария";Capture("search.png");SearchMode(false);
         Compose.Text="Спасибо!";Capture("compose.png");Compose.Clear();
-        messages.Remove(5);
+        Width=1050;Height=760;messages.Remove(5);
         await FeatureTest(root);
         AiStyleTest();await AiVideoTest();await GroupTest();await RoundTest();
         SecretTest();await VoiceTest(root);await MemoryTest(root);await CallTest();
@@ -113,7 +116,7 @@ public partial class Main:Window {
         await td.ReceiverStopped.Task.WaitAsync(TimeSpan.FromSeconds(4));
         await ProfileRecoveryTest(root,saved);
         Directory.Delete(root,true);
-        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, proxy routing and rotation, scheduled options, account profiles, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, video extraction and style filters, group worker and mute permissions, H264/AAC video note, video pipe, settings, secret chats, voice codec, memory, call engine, shutdown OK");
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, Ayu desktop, language and theme persistence, proxy routing and rotation, scheduled options, account profiles, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, video extraction and style filters, group worker and mute permissions, H264/AAC video note, video pipe, settings, secret chats, voice codec, memory, call engine, shutdown OK");
         done=true;Close();
     }
     void Capture(string name,Window w=null){
@@ -123,7 +126,7 @@ public partial class Main:Window {
         using var s=File.Create(name);png.Save(s);
     }
     async void Say(string text){
-        var ticket=++toastId;Notice.Text=text;Toast.Visibility=Visibility.Visible;
+        var ticket=++toastId;Notice.Text=UI(text);Toast.Visibility=Visibility.Visible;
         await Task.Delay(4700);
         if(toastId==ticket)Toast.Visibility=Visibility.Collapsed;
     }
@@ -145,8 +148,8 @@ public partial class Main:Window {
         if(shortTap){
             shortTap=false;roundMode=!roundMode;
             VoiceButton.Content=roundMode?"\uE714":"\uE720";
-            VoiceButton.ToolTip=roundMode?"Нажмите для переключения на голос, удерживайте для записи кружка":"Нажмите для переключения на кружок, удерживайте для записи голоса";
-            Say(roundMode?"Видеосообщение · удерживайте и отпустите для записи":"Голосовое сообщение · удерживайте и отпустите для записи");
+            VoiceButton.ToolTip=roundMode?L("Click for voice. Hold and release to record video.","Нажмите для переключения на голос, удерживайте для записи кружка"):UI("Нажмите для переключения на кружок, удерживайте для записи голоса");
+            Say(roundMode?L("Video message · hold and release to record","Видеосообщение · удерживайте и отпустите для записи"):L("Voice message · hold and release to record","Голосовое сообщение · удерживайте и отпустите для записи"));
             return;
         }
         if(roundMode)RecordRound(s,e);else RecordVoice(s,e);
@@ -157,21 +160,23 @@ public partial class Main:Window {
         if(phase=="WaitTdlibParameters"){Setup();return;}
         reset=true;Close();
     }
+    string[] promptLabels;
     void Prompt(string title,string hint,string label="",string secret="",string alt=""){
         Recover.Visibility=Visibility.Collapsed;
-        Heading.Text=title;Hint.Text=hint;Input.Clear();Secret.Clear();Problem.Text="";
+        promptLabels=new[]{title,hint,label,secret,alt};
+        Heading.Text=UI(title);Hint.Text=UI(hint);Input.Clear();Secret.Clear();Problem.Text="";
         InputBlock.Visibility=ShowIf(label!="");PassBlock.Visibility=ShowIf(secret!="");
         Next.Visibility=ShowIf(label!=""||secret!="");Next.IsEnabled=Alt.IsEnabled=true;
-        Label.Text=label;PassLabel.Text=secret;
-        Next.Content=phase=="WaitTdlibParameters"?"Перейти ко входу":"Продолжить";
-        Alt.Content=alt;Alt.Visibility=ShowIf(alt!="");
+        Label.Text=UI(label);PassLabel.Text=UI(secret);
+        Next.Content=phase=="WaitTdlibParameters"?L("Continue to sign in","Перейти ко входу"):L("Continue","Продолжить");
+        Alt.Content=UI(alt);Alt.Visibility=ShowIf(alt!="");
         Qr.Visibility=ApiSite.Visibility=Visibility.Collapsed;
         Reset.Visibility=ShowIf(phase!="WaitTdlibParameters"&&!closing);
         if(label!="")Input.Focus();else if(secret!="")Secret.Focus();
     }
     void Setup(){
         Prompt("Настройка Telegram API","Откройте API development tools и скопируйте данные своего приложения. Они хранятся на этом устройстве в зашифрованном виде.","API ID","API Hash");
-        ApiSite.Visibility=Visibility.Visible;
+        ApiSite.Visibility=Visibility.Visible;Theme();
     }
     async Task Parameters(){
         await SetParameters(td,Config.Root,config);
@@ -181,8 +186,8 @@ public partial class Main:Window {
         Directory.CreateDirectory(root);
         await client.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
-            use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.5"});
+            use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code=russian?"ru":"en",device_model="Windows PC",
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.6"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");
@@ -210,7 +215,7 @@ public partial class Main:Window {
             case "Ready":
                 if(test)break;
                 Shell.IsEnabled=false;
-                await Run(async()=>{me=(await td.Ask("getMe")).N("id");if(me<=0)throw new IOException("Не удалось определить аккаунт");InitChats();Shell.IsEnabled=true;});break;
+                await Run(async()=>{var myself=await td.Ask("getMe");me=myself.N("id");_=OwnPhoto(myself);if(me<=0)throw new IOException("Не удалось определить аккаунт");InitChats();Shell.IsEnabled=true;});break;
             case "Closed":if(!test){done=true;tray?.Dispose();Close();}break;
             case "LoggingOut":case "Closing":Prompt("Завершение сеанса","");break;
             default:Prompt("Дополнительная проверка","Завершите вход в официальном приложении Telegram и повторите попытку.");break;
@@ -250,7 +255,7 @@ public partial class Main:Window {
     }
     void Settings(object sender,RoutedEventArgs e){
         var menu=new ContextMenu();
-        void Item(string label,Action action){var i=new MenuItem{Header=label};i.Click+=(_,_)=>action();menu.Items.Add(i);}
+        void Item(string label,Action action){var i=new MenuItem{Header=UI(label)};i.Click+=(_,_)=>action();menu.Items.Add(i);}
         Item("Режим призрака",()=>Panel(1));Item("ИИ-автоответчик",()=>Panel(5));Item("Магазин плагинов",()=>Panel(2));Item(archive?"К списку чатов":"Архив",()=>{if(archive)Tabs(false);else Archive();});
         if(chats.TryGetValue(current,out var c)){
             if(c.Order>0)Item(c.Pinned?"Открепить чат":"Закрепить чат",async()=>await Run(()=>td.Ask("toggleChatIsPinned",new{chat_list=Obj("chatListMain"),chat_id=c.Id,is_pinned=!c.Pinned})));

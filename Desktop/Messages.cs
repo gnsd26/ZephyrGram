@@ -125,19 +125,19 @@ public partial class Main {
             .DistinctBy(j=>j.Message).ToDictionary(j=>j.Message):new Dictionary<long,HistoryItem>();
         int radius=opts.Cards?Math.Clamp(opts.BubbleRadius,0,17):0;
         int outgoingColor=opts.OutgoingBubbleColor??DefaultOutgoingBubbleColor;
-        var outgoingBackground=ChatBrush(outgoingColor);
-        var outgoingForeground=BubbleForeground(outgoingColor);
+        var outgoingBackground=opts.OutgoingBubbleColor.HasValue?ChatBrush(outgoingColor):(Brush)FindResource("AyuOutgoing");
+        var outgoingForeground=opts.OutgoingBubbleColor.HasValue?BubbleForeground(outgoingColor):(Brush)FindResource("Ink");
         bool customOutgoing=opts.OutgoingBubbleColor.HasValue;
-        var outgoingTime=customOutgoing?outgoingForeground:ChatBrush(0x5da64e);
-        var incomingTime=ChatBrush(0x829099);
-        var dateBackground=new SolidColorBrush(Color.FromArgb((byte)(opts.UseWallpaperImage||opts.WallpaperColor.HasValue?164:95),44,80,54));
+        var outgoingTime=customOutgoing?outgoingForeground:(Brush)FindResource("AyuTimeOut");
+        var incomingTime=(Brush)FindResource("AyuTime");
+        var dateBackground=(Brush)FindResource("AyuService");
         DateTime? day=null;
         foreach(var key in messages.Keys.Concat(deleted.Keys).Order()){
             if(deleted.TryGetValue(key,out var entry)){
                 var saved=new StackPanel();
-                saved.Children.Add(Txt("Удалено  ·  "+entry.At.ToString("g"),12,true));
+                saved.Children.Add(Txt(L("Deleted  ·  ","Удалено  ·  ")+entry.At.ToString("g"),12,true));
                 saved.Children.Add(Txt(entry.Body,opts.FontSize));
-                var bubble=new Border{Child=saved,Background=Brushes.FloralWhite,CornerRadius=new CornerRadius(12),
+                var bubble=new Border{Child=saved,Background=(Brush)FindResource("AyuPanel"),CornerRadius=new CornerRadius(12),
                     HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,5,14,5),MaxWidth=480,Margin=new Thickness(2,3,2,3)};
                 var history=new MenuItem{Header="История и копирование"};
                 history.Click+=(_,_)=>HistoryView(this,c.Id,key);
@@ -149,11 +149,11 @@ public partial class Main {
             var at=DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime;
             if(day!=at.Date){
                 day=at.Date;
-                string title=day==DateTime.Today?"Сегодня":day==DateTime.Today.AddDays(-1)?"Вчера":
-                    at.ToString(at.Year==DateTime.Today.Year?"d MMMM":"d MMMM yyyy",System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+                string title=day==DateTime.Today?L("Today","Сегодня"):day==DateTime.Today.AddDays(-1)?L("Yesterday","Вчера"):
+                    at.ToString(at.Year==DateTime.Today.Year?"d MMMM":"d MMMM yyyy",System.Globalization.CultureInfo.GetCultureInfo(russian?"ru-RU":"en-US"));
                 Bubbles.Children.Add(new Border{HorizontalAlignment=HorizontalAlignment.Center,CornerRadius=new CornerRadius(14),
-                    Background=dateBackground,Padding=new Thickness(12,3,12,4),Margin=new Thickness(0,8,0,8),
-                    Child=new TextBlock{Text=title,FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White}});
+                    Background=dateBackground,Padding=new Thickness(10,2,10,3),Margin=new Thickness(0,6,0,6),
+                    Child=new TextBlock{Text=title,FontSize=11,FontWeight=FontWeights.SemiBold,Foreground=(Brush)FindResource("Muted")}});
             }
             bool mine=m.B("is_outgoing");
             var box=new StackPanel();
@@ -179,7 +179,7 @@ public partial class Main {
                 }
             }
             var text=Summary(body);
-            var line=new TextBlock{Text=text,FontSize=opts.FontSize,Foreground=mine?outgoingForeground:Brushes.Black,TextWrapping=TextWrapping.Wrap};
+            var line=new TextBlock{Text=text,FontSize=opts.FontSize,Foreground=mine?outgoingForeground:(Brush)FindResource("Ink"),TextWrapping=TextWrapping.Wrap};
             box.Children.Add(line);
             foreach(System.Text.RegularExpressions.Match link in System.Text.RegularExpressions.Regex.Matches(text,@"https?://[^\s<>]+").Take(4)){
                 if(!Uri.TryCreate(link.Value,UriKind.Absolute,out var url)||url.UserInfo.Length!=0||url.Host.Length==0)continue;
@@ -195,7 +195,7 @@ public partial class Main {
                 string emoji=r["type"].S("emoji");if(emoji=="")continue;
                 bool selected=r.B("is_chosen");
                 var chip=new Button{Content=emoji+" "+r.N("total_count"),Padding=new Thickness(6,3,6,3),Margin=new Thickness(0,3,4,0),
-                    Background=selected?Brushes.LightSkyBlue:Brushes.AliceBlue};
+                    Background=selected?(Brush)FindResource("Accent"):(Brush)FindResource("AyuPanel")};
                 chip.Click+=async(_,_)=>await Run(()=>React(c.Id,mid,emoji,selected));chips.Children.Add(chip);
             }
             if(chips.Children.Count>0)box.Children.Add(chips);
@@ -207,7 +207,7 @@ public partial class Main {
                 "messageSendingStatePending"=>"  ◷","messageSendingStateFailed"=>"  Ошибка",_=>mid<=c.LastRead?"  ✓✓":"  ✓"}:"";
             if(!opts.HideStickerTime||body.Kind()!="messageSticker"){
                 var time=new TextBlock{Text=(m.N("edit_date")!=0?"изменено  ":"")+at.ToString(opts.Seconds?"HH:mm:ss":"HH:mm")+status,
-                    FontSize=12,Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Right,
+                    FontSize=10,Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Right,
                     Foreground=mine?outgoingTime:incomingTime};
                 if(box.Children[^1]==line){
                     box.Children.Remove(line);
@@ -218,10 +218,10 @@ public partial class Main {
                 }else box.Children.Add(time);
             }
             var border=new Border{Child=box,CornerRadius=ChatBubbleCorners(radius,mine),
-                Padding=new Thickness(12,6,10,7),MaxWidth=Math.Clamp(ActualWidth*.50,300,720),
-                Background=mine?outgoingBackground:Brushes.White};
+                Padding=new Thickness(9,4,8,5),MaxWidth=Math.Clamp(ActualWidth*.50,300,720),
+                Background=mine?outgoingBackground:(Brush)FindResource("AyuIncoming")};
             var menu=new ContextMenu();
-            void ActionItem(string title,Action action){var item=new MenuItem{Header=title};item.Click+=(_,_)=>action();menu.Items.Add(item);}
+            void ActionItem(string title,Action action){var item=new MenuItem{Header=UI(title)};item.Click+=(_,_)=>action();menu.Items.Add(item);}
             ActionItem("Ответить",()=>{editId=0;replyId=mid;Context("Ответ · "+text);});
             var react=new MenuItem{Header="Реакция"};
             foreach(string em in new[]{"👍","❤️","🔥","👏","😁","😢","👎"}){
@@ -238,7 +238,7 @@ public partial class Main {
                     await Run(()=>td.Ask("deleteMessages",new {chat_id=c.Id,message_ids=new[]{mid},revoke=false}));
             });
             Extras(c,m,body,text,menu,border);border.ContextMenu=menu;
-            var wrapper=new Grid{Margin=new Thickness(6,2,6,2),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left};
+            var wrapper=new Grid{Margin=new Thickness(6,1,6,1),HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left};
             if(radius>0)wrapper.Children.Add(new System.Windows.Shapes.Path{
                 Data=Geometry.Parse(mine?"M0,0 Q1,10 9,13 Q3,14 0,12 Z":"M9,0 Q8,10 0,13 Q6,14 9,12 Z"),
                 Fill=border.Background,VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=wrapper.HorizontalAlignment,

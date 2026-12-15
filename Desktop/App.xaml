@@ -1,10 +1,35 @@
 <Application x:Class="Zephyr.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 <Application.Resources>
- <SolidColorBrush x:Key="Ink" Color="#1A1D21"/>
- <SolidColorBrush x:Key="Muted" Color="#75787A"/>
- <SolidColorBrush x:Key="Accent" Color="#168ACD"/>
+ <SolidColorBrush x:Key="Ink" Color="#F5F6F7"/>
+ <SolidColorBrush x:Key="Muted" Color="#939CA7"/>
+ <SolidColorBrush x:Key="Accent" Color="#68AEDD"/>
+ <SolidColorBrush x:Key="AyuBase" Color="#18191D"/>
+ <SolidColorBrush x:Key="AyuPanel" Color="#282E33"/>
+ <SolidColorBrush x:Key="AyuField" Color="#3D444B"/>
+ <SolidColorBrush x:Key="AyuLine" Color="#24292E"/>
+ <SolidColorBrush x:Key="AyuService" Color="#2F343B"/>
+ <SolidColorBrush x:Key="AyuIncoming" Color="#282E33"/>
+ <SolidColorBrush x:Key="AyuOutgoing" Color="#31556F"/>
+ <SolidColorBrush x:Key="AyuTime" Color="#8A99A8"/>
+ <SolidColorBrush x:Key="AyuTimeOut" Color="#9BCEE8"/>
+ <SolidColorBrush x:Key="AyuHover" Color="#32393F"/>
+ <SolidColorBrush x:Key="AyuSelected" Color="#3E6580"/>
+ <SolidColorBrush x:Key="AyuTitle" Color="#3A4047"/>
+ <SolidColorBrush x:Key="AyuIcon" Color="#8E96A2"/>
+ <SolidColorBrush x:Key="AyuBadge" Color="#515A65"/>
+ <SolidColorBrush x:Key="AyuControl" Color="#D1D4D7"/>
+ <Style x:Key="WinButton" TargetType="Button" BasedOn="{x:Null}">
+  <Setter Property="Width" Value="31"/><Setter Property="Height" Value="21"/><Setter Property="Background" Value="Transparent"/>
+  <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="9"/>
+  <Setter Property="Foreground" Value="{DynamicResource AyuIcon}"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Border Name="Surface" Background="{TemplateBinding Background}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#40888888"/></Trigger></ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="ContextMenu"><Setter Property="Background" Value="{DynamicResource AyuPanel}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="BorderBrush" Value="{DynamicResource AyuLine}"/><Setter Property="FontSize" Value="12"/></Style>
  <Style TargetType="Button">
-   <Setter Property="Background" Value="#EEF6FB"/><Setter Property="Foreground" Value="{StaticResource Accent}"/>
+   <Setter Property="Background" Value="{DynamicResource AyuField}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/>
    <Setter Property="Padding" Value="14,9"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
     <Border Name="Box" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="8"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -12,13 +37,13 @@
    </ControlTemplate></Setter.Value></Setter>
  </Style>
  <Style TargetType="TextBox">
-   <Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="8,8"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="CaretBrush" Value="{StaticResource Accent}"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="8,8"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Accent}"/><Setter Property="VerticalContentAlignment" Value="Center"/>
  </Style>
- <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="White"/><Setter Property="Padding" Value="18,12"/></Style>
+ <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="White"/><Setter Property="Padding" Value="18,12"/></Style>
  <Style x:Key="Tool" TargetType="Button">
   <Setter Property="Width" Value="40"/><Setter Property="Height" Value="40"/><Setter Property="FontSize" Value="19"/>
   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="Background" Value="Transparent"/><Setter Property="Cursor" Value="Hand"/>
-  <Setter Property="Foreground" Value="#30363B"/>
+  <Setter Property="Foreground" Value="{DynamicResource AyuIcon}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
    <Border Name="Surface" Background="{TemplateBinding Background}" CornerRadius="30">
     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
@@ -49,7 +74,7 @@
    <Border Name="Row" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
    </Border>
-   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#F1F4F6"/></Trigger></ControlTemplate.Triggers>
+   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource AyuHover}"/></Trigger></ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
   <Setter Property="HorizontalContentAlignment" Value="Center"/>
  </Style>

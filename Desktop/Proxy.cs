@@ -23,7 +23,7 @@ public partial class Main {
     TextBlock proxyNote;
     void ReportRoute(string text){
         proxyStatus=text;if(proxyNote!=null)proxyNote.Text=text;
-        ProxyButton.Content=route==Route.Auto?"Прокси · Авто для РФ":route==Route.Direct?"Прокси · Отключено":"Прокси · Вручную";
+        ProxyButton.Content=route==Route.Auto?L("Proxy · Auto for Russia","Прокси · Авто для РФ"):route==Route.Direct?L("Proxy · Off","Прокси · Отключено"):L("Proxy · Manual","Прокси · Вручную");
         ProxyButton.ToolTip=ProxyIcon.ToolTip=text;
     }
     void ReadRoute(){

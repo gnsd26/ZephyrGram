@@ -28,7 +28,7 @@ sealed partial class Options {
     public bool SaveMenu{get;set;}=true;
     public bool CopyPhoto{get;set;}=true;
     public bool Center{get;set;}
-    public int FontSize{get;set;}=16;
+    public int FontSize{get;set;}=13;
     public int PictureSize{get;set;}=320;
     public int StickerSize{get;set;}=150;
     public int SeekSeconds{get;set;}=10;
@@ -130,7 +130,7 @@ public partial class Main {
     }
     void ApplyStyle(){
         ApplyPrivacy();
-        Brand.Text=opts.TitleMode switch{1=>users.GetValueOrDefault(me,"ZephyrGram"),2=>"Telegram",3 when handles.GetValueOrDefault(me,"")!=""=>"@"+handles[me],_=>"ZephyrGram"};
+        Title=opts.TitleMode switch{1=>users.GetValueOrDefault(me,"ZephyrGram"),2=>"Telegram",3 when handles.GetValueOrDefault(me,"")!=""=>"@"+handles[me],_=>"ZephyrGram"};
         Decorate();DrawFolders();
         ChatName.TextAlignment=opts.Center?TextAlignment.Center:TextAlignment.Left;
         Subtitle.TextAlignment=ChatName.TextAlignment;

@@ -1,7 +1,17 @@
 <Window x:Class="Zephyr.Main" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="ZephyrGram" Width="1120" Height="760" MinHeight="570" MinWidth="830" FontFamily="Segoe UI" Foreground="{StaticResource Ink}" FontSize="15" WindowStartupLocation="CenterScreen" Background="#ECF3FA" UseLayoutRounding="True">
+ Title="ZephyrGram" Width="1050" Height="760" MinHeight="480" MinWidth="630" FontFamily="Segoe UI" Foreground="{DynamicResource Ink}" FontSize="13" WindowStartupLocation="CenterScreen" Background="{DynamicResource AyuBase}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="21" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
+ <DockPanel>
+  <DockPanel Background="{DynamicResource AyuTitle}" DockPanel.Dock="Top" Height="21">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button Style="{StaticResource WinButton}" Click="MinimizeWindow" Content="&#xE921;" AutomationProperties.Name="Minimize"/>
+    <Button Style="{StaticResource WinButton}" Click="MaximizeWindow" Name="ZoomWindow" Content="&#xE922;" AutomationProperties.Name="Maximize"/>
+    <Button Style="{StaticResource WinButton}" Click="CloseWindow" Content="&#xE8BB;" AutomationProperties.Name="Close"/>
+   </StackPanel>
+   <TextBlock Name="Network" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource Muted}"/>
+  </DockPanel>
  <Grid>
-  <Grid x:Name="Shell" Visibility="Collapsed">
+  <Grid x:Name="Shell" Background="{DynamicResource AyuBase}" Visibility="Collapsed">
    <Grid.Resources>
     <Style TargetType="ScrollBar">
      <Style.Triggers>
@@ -24,125 +34,127 @@
      </Style.Triggers>
     </Style>
    </Grid.Resources>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="348" MinWidth="285" MaxWidth="485"/><ColumnDefinition Width="*" MinWidth="445"/></Grid.ColumnDefinitions>
-   <Border Background="White" BorderBrush="#DDD" BorderThickness="0,0,1,0">
-    <DockPanel>
-     <StackPanel DockPanel.Dock="Top">
-      <Grid Height="59" Margin="9,0,8,0">
-       <DockPanel Name="SidebarTitle">
-        <Button Name="MenuButton" DockPanel.Dock="Left" Style="{StaticResource Tool}" Content="&#xE700;" Click="ToggleDrawer" ToolTip="Главное меню" AutomationProperties.Name="Главное меню"/>
-        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="&#xE721;" Click="ToggleSearch" ToolTip="Поиск (Ctrl+K)"/>
-        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Name="GhostButton" Click="GhostClick" PreviewMouseRightButtonUp="GhostDetails" AutomationProperties.Name="Призрак"/>
-        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Name="ProxyIcon" Visibility="Collapsed" Content="&#xE774;" Click="ProxyClick" Foreground="{StaticResource Accent}" AutomationProperties.Name="Прокси"/>
-        <StackPanel VerticalAlignment="Center" Margin="12,0,3,0">
-         <TextBlock Name="Brand" Text="ZephyrGram" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="20"/>
-         <TextBlock x:Name="Network" Foreground="{StaticResource Muted}" FontSize="12" Text="Подключение…"/>
-        </StackPanel>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="283" MinWidth="250" MaxWidth="485"/><ColumnDefinition Width="*" MinWidth="360"/></Grid.ColumnDefinitions>
+   <Grid Background="{DynamicResource AyuPanel}">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <DockPanel Background="{DynamicResource AyuBase}">
+     <Button Name="MenuButton" DockPanel.Dock="Top" Style="{StaticResource Tool}" Height="46" Width="62" FontSize="15" Content="&#xE700;" Click="ToggleDrawer" ToolTip="Menu"/>
+     <ScrollViewer Name="FolderScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Name="FolderTabs"/>
+     </ScrollViewer>
+    </DockPanel>
+    <DockPanel Grid.Column="1">
+     <Grid Height="46" DockPanel.Dock="Top">
+      <Border Background="{DynamicResource AyuField}" CornerRadius="16" Margin="9,8,9,8">
+       <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Name="ProxyIcon" Visibility="Collapsed" Content="&#xE774;" Click="ProxyClick" Width="23" Height="26" FontSize="13" Foreground="{DynamicResource Accent}" AutomationProperties.Name="Прокси"/>
+        <Button Name="ClearQuery" Style="{StaticResource Tool}" DockPanel.Dock="Right" Width="28" Height="28" Content="&#xE711;" FontSize="12" Click="ToggleSearch" Visibility="Collapsed"/>
+        <StackPanel DockPanel.Dock="Right" Name="StoryHeads" Orientation="Horizontal" Margin="0,0,3,0"/>
+        <Grid>
+         <TextBlock Name="SearchHint" Text="Search" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+         <TextBox Name="Query" Padding="12,3,2,3" FontSize="12" TextChanged="Filter" KeyDown="QueryKey" AutomationProperties.Name="Search"/>
+        </Grid>
        </DockPanel>
-       <DockPanel Name="GlobalSearch" Visibility="Collapsed">
-        <Button Style="{StaticResource Tool}" Content="&#xE72B;" Click="ToggleSearch" ToolTip="Закрыть поиск"/>
-        <Button Style="{StaticResource Tool}" DockPanel.Dock="Right" Content="&#xE721;" Click="FindPublic" ToolTip="Найти по @имени"/>
-        <Border Background="#F0F1F2" CornerRadius="21" Margin="5,9">
-         <Grid><TextBlock Text="Поиск чатов или @имя" Margin="14,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text,ElementName=Query}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-          <TextBox Name="Query" Padding="14,5" TextChanged="Filter" KeyDown="QueryKey" AutomationProperties.Name="Поиск чатов"/>
-         </Grid>
-        </Border>
-       </DockPanel>
-      </Grid>
-      <Border BorderBrush="#E7E8E9" BorderThickness="0,0,0,1">
-       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="ScrollFolders">
-        <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
-         <Button Name="All" Style="{StaticResource Flat}" Content="Чаты" Click="AllChats" Padding="12,9,12,10"/>
-         <Button Name="Book" Style="{StaticResource Flat}" Content="Контакты" Click="Contacts" Padding="12,9,12,10"/>
-         <Button Style="{StaticResource Flat}" Content="Избранное" Click="Saved" Foreground="{StaticResource Muted}" Padding="12,9,12,10"/>
-         <ScrollViewer Name="FolderScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="FolderTabs" Orientation="Horizontal"/></ScrollViewer>
-        </StackPanel>
-       </ScrollViewer>
       </Border>
-     </StackPanel>
-     <Button DockPanel.Dock="Bottom" Name="More" Content="Загрузить ещё" Style="{StaticResource Flat}" Click="LoadMore" Foreground="{StaticResource Muted}" FontSize="13" Padding="0,7"/>
-     <ListBox Name="Chats" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Choose" HorizontalContentAlignment="Stretch">
+     </Grid>
+     <Button Name="ArchiveRow" DockPanel.Dock="Top" Height="53" Style="{StaticResource Flat}" Padding="0" Click="ArchiveClick" HorizontalContentAlignment="Stretch">
+      <DockPanel>
+       <Border Width="39" Height="39" Background="#49515A" CornerRadius="20" Margin="8,0,11,0">
+        <Grid Width="18" Height="18"><Path Data="M1 1 H17 V5 H1Z M2 6 H16 V17 H2Z" Fill="White"/><Path Data="M9 7 V14 M6 11 L9 14 L12 11" Stroke="#49515A" StrokeThickness="1.7"/></Grid>
+       </Border>
+       <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+        <TextBlock Name="ArchiveTitle" Text="Archived chats" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+        <DockPanel Margin="0,4,0,0">
+         <Border Name="ArchiveBadge" DockPanel.Dock="Right" Background="{DynamicResource AyuBadge}" Padding="4,0" CornerRadius="9" Margin="4,0,0,0"><TextBlock Name="ArchiveCount" FontSize="11" Foreground="White"/></Border>
+         <TextBlock Name="ArchivePreview" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="12"/>
+        </DockPanel>
+       </StackPanel>
+      </DockPanel>
+     </Button>
+     <Button DockPanel.Dock="Bottom" Name="More" Content="Load more" Height="0" MinHeight="0" Style="{StaticResource Flat}" Click="LoadMore" Foreground="{DynamicResource Muted}" FontSize="12" Padding="0,6"/>
+     <ListBox Name="Chats" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.ScrollChanged="ChatScroll" SelectionChanged="Choose" HorizontalContentAlignment="Stretch">
       <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-        <Border Name="Tile" Background="White"><ContentPresenter/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#F3F4F5"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="#E2EFFA"/></Trigger></ControlTemplate.Triggers>
+        <Border Name="Tile" Background="Transparent"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource AyuHover}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource AyuSelected}"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate><DataTemplate>
-       <DockPanel Height="72">
-        <Grid Width="54" Height="54" Margin="11,0,11,0">
-         <Rectangle RadiusX="{DynamicResource AvatarRadius}" RadiusY="{DynamicResource AvatarRadius}" Fill="{Binding AvatarColor}"/>
-         <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="White" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-         <Rectangle RadiusX="{DynamicResource AvatarRadius}" RadiusY="{DynamicResource AvatarRadius}"><Rectangle.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Rectangle.Fill></Rectangle>
+       <DockPanel Height="{Binding TileHeight}">
+        <Grid Width="39" Height="39" VerticalAlignment="Top" Margin="8,7,11,0">
+         <Rectangle RadiusX="{Binding Radius}" RadiusY="{Binding Radius}" Fill="{Binding AvatarColor}"/>
+         <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="White" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         <Rectangle RadiusX="{Binding Radius}" RadiusY="{Binding Radius}"><Rectangle.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Rectangle.Fill></Rectangle>
         </Grid>
-        <Border BorderBrush="#E6E7E8" BorderThickness="0,0,0,1" Padding="0,0,13,0">
+        <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
          <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Margin="6,11,0,0">
-           <TextBlock Text="{Binding Time}" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/>
-           <Border Background="{Binding BadgeColor}" CornerRadius="12" Padding="6,1" MinWidth="22" Height="22" Margin="0,6,0,0" Visibility="{Binding Badge}" HorizontalAlignment="Right"><TextBlock Text="{Binding Unread}" Foreground="White" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/></Border>
-           <TextBlock Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#A1AAB3" HorizontalAlignment="Right" Margin="0,9,2,0" Visibility="{Binding Pin}"/>
-          </StackPanel>
-          <StackPanel VerticalAlignment="Center">
-           <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis"/>
-           <TextBlock Margin="0,3,0,0" Text="{Binding Preview}" Foreground="{StaticResource Muted}" FontSize="14" TextTrimming="CharacterEllipsis"/>
-          </StackPanel>
+          <TextBlock Text="{Binding Time}" DockPanel.Dock="Right" Margin="4,0,0,0" FontSize="11.5" Foreground="{DynamicResource Muted}"/>
+          <TextBlock Text="{Binding Checks}" DockPanel.Dock="Right" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource AyuControl}"/>
+          <TextBlock Text="{Binding KindGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"/>
+          <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="12" TextTrimming="CharacterEllipsis"/>
          </DockPanel>
-        </Border>
+         <TextBlock Visibility="{Binding ShowTopics}" Text="{Binding TopicLine}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+         <DockPanel Margin="0,4,0,0">
+          <Border DockPanel.Dock="Right" Background="{Binding BadgeColor}" CornerRadius="9" Padding="4,0" MinWidth="16" Height="16" Margin="4,0,0,0" Visibility="{Binding Badge}"><TextBlock Text="{Binding Unread}" Foreground="White" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/></Border>
+          <TextBlock DockPanel.Dock="Right" Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Muted}" Margin="4,2,0,0" Visibility="{Binding Pin}"/>
+          <TextBlock Text="{Binding Preview}" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+         </DockPanel>
+        </StackPanel>
        </DockPanel>
       </DataTemplate></ListBox.ItemTemplate>
      </ListBox>
     </DockPanel>
-   </Border>
+   </Grid>
    <GridSplitter Width="4" HorizontalAlignment="Right" Background="Transparent" ResizeDirection="Columns" ResizeBehavior="CurrentAndNext"/>
-   <Grid Grid.Column="1" Name="Wallpaper" IsHitTestVisible="False">
+   <Grid Grid.Column="1" Name="Wallpaper" Visibility="{Binding Visibility,ElementName=Conversation}" IsHitTestVisible="False">
     <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#DBDDBB" Offset="0"/><GradientStop Color="#88B884" Offset=".51"/><GradientStop Color="#6BA587" Offset="1"/></LinearGradientBrush></Grid.Background>
     <Rectangle><Rectangle.Fill><RadialGradientBrush Center="0.11,0.93" GradientOrigin="0.11,0.93" RadiusX=".88" RadiusY=".9"><GradientStop Color="#D5D88D" Offset="0"/><GradientStop Color="#00D5D88D" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
     <Rectangle Name="Pattern" Opacity=".19"/>
    </Grid>
-   <Border Name="Empty" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#5A274C39" CornerRadius="18" Padding="15,6">
-    <TextBlock Text="Выберите чат для общения" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+   <Border Name="Empty" Margin="0,0,0,36" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource AyuService}" CornerRadius="12" Padding="9,3">
+    <TextBlock Name="EmptyLabel" Text="Select a chat to start messaging" Foreground="White" FontSize="11.6" FontWeight="SemiBold"/>
    </Border>
    <DockPanel Name="Conversation" Grid.Column="1" Visibility="Collapsed">
-    <Border DockPanel.Dock="Top" Background="White" Padding="16,0,8,0" Height="59" BorderBrush="#22000000" BorderThickness="0,0,0,1">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource AyuPanel}" Padding="16,0,8,0" Height="49" BorderBrush="#22000000" BorderThickness="0,0,0,1">
      <DockPanel>
-      <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource Tool}" Click="ChatActions" ToolTip="Действия в чате"><Button.LayoutTransform><RotateTransform Angle="90"/></Button.LayoutTransform></Button>
-      <Button DockPanel.Dock="Right" Content="&#xE721;" Style="{StaticResource Tool}" Click="SearchInChat" ToolTip="Поиск в чате (Ctrl+F)"/>
-      <Button DockPanel.Dock="Right" Name="QuickAI" Style="{StaticResource Flat}" Visibility="Collapsed" Click="QuickAiClick" ToolTip="Настройки автоответчика этого чата" Content="ИИ" FontSize="14" Padding="8,6"/>
-      <Button DockPanel.Dock="Right" Name="CallButton" Style="{StaticResource Tool}" Visibility="Collapsed" Click="Dial" ToolTip="Аудиозвонок" Content="&#xE717;"/>
-      <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Name="Read" Content="&#xE73E;" Click="MarkRead" ToolTip="Прочитать"/>
+      <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource Tool}" Click="ChatActions" ToolTip="{DynamicResource 'Lng.Действия в чате'}"><Button.LayoutTransform><RotateTransform Angle="90"/></Button.LayoutTransform></Button>
+      <Button DockPanel.Dock="Right" Content="&#xE721;" Style="{StaticResource Tool}" Click="SearchInChat" ToolTip="{DynamicResource 'Lng.Поиск в чате (Ctrl+F)'}"/>
+      <Button DockPanel.Dock="Right" Name="QuickAI" Style="{StaticResource Flat}" Visibility="Collapsed" Click="QuickAiClick" ToolTip="{DynamicResource 'Lng.Настройки автоответчика этого чата'}" Content="ИИ" FontSize="14" Padding="8,6"/>
+      <Button DockPanel.Dock="Right" Name="CallButton" Style="{StaticResource Tool}" Visibility="Collapsed" Click="Dial" ToolTip="{DynamicResource 'Lng.Аудиозвонок'}" Content="&#xE717;"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Name="Read" Content="&#xE73E;" Click="MarkRead" ToolTip="{DynamicResource 'Lng.Прочитать'}"/>
       <Grid Name="HeaderPhoto" Width="41" Height="41" Margin="0,0,11,0">
        <Ellipse Fill="{Binding AvatarColor}"/><TextBlock Text="{Binding Initial}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="White"/>
        <Ellipse><Ellipse.Fill><ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
       </Grid>
-      <StackPanel VerticalAlignment="Center"><TextBlock Name="ChatName" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="Subtitle" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></StackPanel>
+      <StackPanel VerticalAlignment="Center"><TextBlock Name="ChatName" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Name="Subtitle" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/></StackPanel>
      </DockPanel>
     </Border>
-    <DockPanel Name="SearchBar" Visibility="Collapsed" Background="White" DockPanel.Dock="Top" LastChildFill="True">
-     <Button DockPanel.Dock="Right" Content="Закрыть" Click="EndSearch"/><Button DockPanel.Dock="Right" Content="Найти" Click="RunSearch" Margin="6,0"/><TextBox Name="InChat" Margin="12,0" KeyDown="InChatKey"/>
+    <DockPanel Name="SearchBar" Visibility="Collapsed" Background="{DynamicResource AyuPanel}" DockPanel.Dock="Top" LastChildFill="True">
+     <Button DockPanel.Dock="Right" Content="{DynamicResource 'Lng.Закрыть'}" Click="EndSearch"/><Button DockPanel.Dock="Right" Content="{DynamicResource 'Lng.Найти'}" Click="RunSearch" Margin="6,0"/><TextBox Name="InChat" Margin="12,0" KeyDown="InChatKey"/>
     </DockPanel>
     <Button Name="PrivacyStrip" Visibility="Collapsed" Click="SecretInfo" Background="#DCF5EE" Foreground="#0E674F" DockPanel.Dock="Top" Margin="12,6,12,0"/>
-    <DockPanel Name="Composer" LastChildFill="True" Margin="10,4,10,9" DockPanel.Dock="Bottom">
-     <Grid DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="6,0,0,0">
-      <Button Name="VoiceButton" Content="&#xE720;" Style="{StaticResource Round}" FontSize="22" ToolTip="Нажмите для переключения на кружок, удерживайте для записи голоса" PreviewMouseLeftButtonDown="RecordPress" PreviewMouseLeftButtonUp="RecordRelease" Click="RecordModeClick">
+    <DockPanel Name="Composer" LastChildFill="True" Background="{DynamicResource AyuPanel}" Margin="0" DockPanel.Dock="Bottom">
+     <Grid DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="0">
+      <Button Name="VoiceButton" Content="&#xE720;" Style="{StaticResource Tool}" Width="45" Height="48" FontSize="22" ToolTip="{DynamicResource 'Lng.Нажмите для переключения на кружок, удерживайте для записи голоса'}" PreviewMouseLeftButtonDown="RecordPress" PreviewMouseLeftButtonUp="RecordRelease" Click="RecordModeClick">
        <Button.ContextMenu><ContextMenu>
-        <MenuItem Header="Голосовое сообщение" Click="RecordVoice"/>
-        <MenuItem Header="Видеосообщение" Click="RecordRound"/>
+        <MenuItem Header="{DynamicResource 'Lng.Голосовое сообщение'}" Click="RecordVoice"/>
+        <MenuItem Header="{DynamicResource 'Lng.Видеосообщение'}" Click="RecordRound"/>
        </ContextMenu></Button.ContextMenu>
       </Button>
-      <Button Name="SendButton" Style="{StaticResource Round}" ToolTip="Отправить · правая кнопка — варианты отправки" Click="Send" Visibility="Collapsed">
+      <Button Name="SendButton" Style="{StaticResource Tool}" Width="45" Height="48" ToolTip="{DynamicResource 'Lng.Отправить · правая кнопка — варианты отправки'}" Click="Send" Visibility="Collapsed">
        <Button.ContextMenu><ContextMenu>
-        <MenuItem Header="Отправить без звука" Click="SendQuiet"/>
-        <MenuItem Header="Отправить позже…" Click="SendScheduled"/>
-        <MenuItem Header="Запланированные сообщения" Click="ShowScheduled"/>
+        <MenuItem Header="{DynamicResource 'Lng.Отправить без звука'}" Click="SendQuiet"/>
+        <MenuItem Header="{DynamicResource 'Lng.Отправить позже…'}" Click="SendScheduled"/>
+        <MenuItem Header="{DynamicResource 'Lng.Запланированные сообщения'}" Click="ShowScheduled"/>
        </ContextMenu></Button.ContextMenu>
-       <Path Data="M2,2 L24,12 2,22 2,14 17,12 2,10Z" Fill="White" Margin="3,0,0,0"/>
+       <Path Data="M2,2 L24,12 2,22 2,14 17,12 2,10Z" Fill="{DynamicResource Accent}" Margin="3,0,0,0"/>
       </Button>
      </Grid>
-     <Border Background="White" CornerRadius="24" MinHeight="48">
+     <Border Background="{DynamicResource AyuPanel}" CornerRadius="24" MinHeight="48">
       <StackPanel>
-       <DockPanel Name="AiBar" Visibility="Collapsed" Margin="14,6,6,0"><Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="×" Click="RejectDraft"/><Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="Вставить" Click="AcceptDraft"/><TextBlock Name="AiResult" TextTrimming="CharacterEllipsis" Foreground="#1788CA" VerticalAlignment="Center"/></DockPanel>
+       <DockPanel Name="AiBar" Visibility="Collapsed" Margin="14,6,6,0"><Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="×" Click="RejectDraft"/><Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="{DynamicResource 'Lng.Вставить'}" Click="AcceptDraft"/><TextBlock Name="AiResult" TextTrimming="CharacterEllipsis" Foreground="#1788CA" VerticalAlignment="Center"/></DockPanel>
        <DockPanel Name="ContextBar" Visibility="Collapsed" Margin="14,4,4,0"><Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="&#xE711;" Click="CancelContext"/><TextBlock Name="ContextLabel" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/></DockPanel>
        <DockPanel MinHeight="48">
-        <Button Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE899;" ToolTip="Стикеры и GIF" Click="PickSticker" VerticalAlignment="Bottom" Margin="4,0,0,4"/>
-        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE723;" ToolTip="Прикрепить файл" Click="Attach" VerticalAlignment="Bottom" Margin="0,0,5,4"/>
+        <Button Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE899;" ToolTip="{DynamicResource 'Lng.Стикеры и GIF'}" Click="PickSticker" VerticalAlignment="Bottom" Margin="4,0,0,4"/>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE723;" ToolTip="{DynamicResource 'Lng.Прикрепить файл'}" Click="Attach" VerticalAlignment="Bottom" Margin="0,0,5,4"/>
         <Grid>
          <TextBlock Name="Placeholder" Text="Сообщение" Foreground="#939CA1" FontSize="16" Margin="4,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
          <TextBox Name="Compose" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" Padding="4,10" MaxHeight="135" VerticalScrollBarVisibility="Auto" PreviewKeyDown="Enter" AutomationProperties.Name="Сообщение"/>
@@ -159,31 +171,43 @@
     </Grid>
    </DockPanel>
    <Grid Name="Drawer" Grid.ColumnSpan="2" Visibility="Collapsed">
-    <Border Background="#50000000" MouseLeftButtonUp="DismissDrawer"/>
-    <Border Background="White" Width="305" HorizontalAlignment="Left">
+    <Border Background="#80000000" MouseLeftButtonUp="DismissDrawer"/>
+    <Border Background="{DynamicResource AyuPanel}" Width="234" HorizontalAlignment="Left">
      <DockPanel>
-      <Border DockPanel.Dock="Top" Padding="19,24,18,16" Background="#4399CC">
-       <StackPanel>
-        <Border Background="#E2F3FF" HorizontalAlignment="Left" Width="60" Height="60" CornerRadius="30"><TextBlock Name="DrawerInitial" FontSize="26" Foreground="#278ED3" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <TextBlock Name="DrawerName" FontWeight="SemiBold" Foreground="White" FontSize="17" Margin="0,14,0,0" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Name="DrawerAccount" Foreground="#E0F5FF" FontSize="14"/>
-       </StackPanel>
+      <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AyuLine}" Height="114">
+       <Grid>
+        <Button Style="{StaticResource Flat}" Click="ProfileClick" Padding="21,0,0,0" HorizontalContentAlignment="Left">
+         <StackPanel>
+          <Grid Width="41" Height="41" HorizontalAlignment="Left" Margin="0,5,0,11">
+           <Ellipse Fill="#4F89B3"/><TextBlock Name="DrawerInitial" FontSize="16" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+           <Ellipse><Ellipse.Fill><ImageBrush x:Name="DrawerPhoto" Stretch="UniformToFill"/></Ellipse.Fill></Ellipse>
+          </Grid>
+          <TextBlock Name="DrawerName" MaxWidth="163" HorizontalAlignment="Left" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Name="DrawerAccount" Foreground="{DynamicResource Muted}" FontSize="12" FontWeight="Normal"/>
+         </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Tool}" Click="AccountsClick" ToolTip="Accounts" Width="37" Height="36" FontSize="12" Content="&#xE70D;" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,6"/>
+       </Grid>
       </Border>
-      <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="DrawerItems" Margin="0,6"/></ScrollViewer>
+      <Button DockPanel.Dock="Bottom" Name="Footer" Click="AboutClick" Style="{StaticResource Flat}" HorizontalContentAlignment="Left" Padding="21,10,0,14">
+       <StackPanel><TextBlock Foreground="{DynamicResource Muted}" Text="ZephyrGram Desktop" FontSize="12"/><TextBlock Name="VersionLine" Foreground="{DynamicResource Muted}" FontWeight="Normal" FontSize="12" Margin="0,2,0,0"/></StackPanel>
+      </Button>
+      <ScrollViewer VerticalScrollBarVisibility="Hidden"><StackPanel Name="DrawerItems" Margin="0,4"/></ScrollViewer>
      </DockPanel>
     </Border>
    </Grid>
   </Grid>
-  <Grid Name="Gate" Background="#F6FAFF">
+  <Grid Name="Gate" Background="{DynamicResource AyuBase}">
    <ScrollViewer VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center">
     <StackPanel Width="398" VerticalAlignment="Center" Margin="24,28">
-     <TextBlock Text="ZephyrGram" FontWeight="Bold" Foreground="#096CA5" FontSize="19"/>
-     <TextBlock Name="Heading" Text="Подключение…" TextWrapping="Wrap" Foreground="#112D42" FontSize="27" Margin="0,18,0,12" FontWeight="Bold"/>
-     <TextBlock Name="Hint" TextWrapping="Wrap" FontSize="16" Foreground="#425B70" LineHeight="23"/>
+     <Button Name="GateLanguage" Click="LanguageClick" HorizontalAlignment="Right" Style="{StaticResource Flat}" Content="Language"/>
+     <TextBlock Text="ZephyrGram" FontWeight="Bold" Foreground="{DynamicResource Accent}" FontSize="19"/>
+     <TextBlock Name="Heading" Text="Подключение…" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" FontSize="27" Margin="0,18,0,12" FontWeight="Bold"/>
+     <TextBlock Name="Hint" TextWrapping="Wrap" FontSize="16" Foreground="{DynamicResource Muted}" LineHeight="23"/>
      <Image Name="Qr" Width="232" Height="232" Visibility="Collapsed" Margin="0,8,0,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-     <Button Name="ApiSite" Content="my.telegram.org/apps  ↗" Click="OpenApi" Style="{StaticResource Flat}" HorizontalContentAlignment="Left" Foreground="#006DA7" FontWeight="Normal" FontSize="17" Padding="0,12" Margin="0,4,0,0" Visibility="Collapsed"/>
-     <StackPanel Name="InputBlock" Visibility="Collapsed"><TextBlock Name="Label" Foreground="#244057" FontSize="14" Margin="0,16,0,3"/><Border Style="{StaticResource Field}"><TextBox Name="Input" FontSize="17" Padding="1,8" KeyDown="AuthKey"/></Border></StackPanel>
-     <StackPanel Name="PassBlock" Visibility="Collapsed"><TextBlock Name="PassLabel" Foreground="#244057" FontSize="14" Margin="0,16,0,3"/><Border Style="{StaticResource Field}"><PasswordBox Name="Secret" FontSize="17" Background="Transparent" BorderThickness="0" Padding="1,8" VerticalContentAlignment="Center" KeyDown="AuthKey"/></Border></StackPanel>
+     <Button Name="ApiSite" Content="my.telegram.org/apps  ↗" Click="OpenApi" Style="{StaticResource Flat}" HorizontalContentAlignment="Left" Foreground="{DynamicResource Accent}" FontWeight="Normal" FontSize="17" Padding="0,12" Margin="0,4,0,0" Visibility="Collapsed"/>
+     <StackPanel Name="InputBlock" Visibility="Collapsed"><TextBlock Name="Label" Foreground="{DynamicResource Ink}" FontSize="14" Margin="0,16,0,3"/><Border Style="{StaticResource Field}"><TextBox Name="Input" FontSize="17" Padding="1,8" KeyDown="AuthKey"/></Border></StackPanel>
+     <StackPanel Name="PassBlock" Visibility="Collapsed"><TextBlock Name="PassLabel" Foreground="{DynamicResource Ink}" FontSize="14" Margin="0,16,0,3"/><Border Style="{StaticResource Field}"><PasswordBox Name="Secret" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}" FontSize="17" Background="Transparent" BorderThickness="0" Padding="1,8" VerticalContentAlignment="Center" KeyDown="AuthKey"/></Border></StackPanel>
      <TextBlock Name="Problem" Foreground="#A71827" TextWrapping="Wrap" Margin="0,14,0,0" TextAlignment="Left" LineHeight="21"/>
      <Button Name="Recover" Style="{StaticResource Primary}" Background="#086DA4" Content="Создать отдельный профиль" Click="RecoverProfile" Visibility="Collapsed" Height="52" Margin="0,18,0,4"/>
      <Button Name="Next" Style="{StaticResource Primary}" Background="#086DA4" FontSize="16" Height="52" Content="Продолжить" Click="Submit" Margin="0,12,0,0" Visibility="Collapsed"/>
@@ -191,11 +215,12 @@
      <Button Name="Reset" Style="{StaticResource Flat}" Content="Изменить параметры API" Click="ResetApi" Margin="0,5,0,0" Visibility="Collapsed"/>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
       <Button Name="ProxyButton" Style="{StaticResource Flat}" Content="Прокси" Click="ProxyClick" Margin="0,5,0,0"/>
-      <Button Style="{StaticResource Flat}" Content="Аккаунты" Click="AccountsClick" Margin="6,5,0,0"/>
+      <Button Name="GateAccounts" Style="{StaticResource Flat}" Content="Аккаунты" Click="AccountsClick" Margin="6,5,0,0"/>
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
   </Grid>
   <Border Name="Toast" Background="#ED132F4A" Padding="18,12" HorizontalAlignment="Center" VerticalAlignment="Top" CornerRadius="14" Margin="12" MaxWidth="580" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Name="Notice" TextWrapping="Wrap" Foreground="White"/></Border>
  </Grid>
+ </DockPanel>
 </Window>

@@ -7,7 +7,7 @@ public partial class Main {
     void Extras(Chat c,JsonNode m,JsonNode body,string text,ContextMenu menu,Border border){
         var mid=m.N("id");
         bool allow=m.B("can_be_saved")&&!c.Protected&&!body.B("is_secret")&&m["self_destruct_type"]==null;
-        void Item(string label,Action action){var i=new MenuItem{Header=label};i.Click+=(_,_)=>action();menu.Items.Add(i);}
+        void Item(string label,Action action){var i=new MenuItem{Header=UI(label)};i.Click+=(_,_)=>action();menu.Items.Add(i);}
         void Details()=>MessageBox.Show(this,$"Чат {c.Id}\nСообщение {mid}\nОтправитель {m["sender_id"].N("user_id")}\n{DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime:G}\n{body.Kind()}","Сведения");
         async void ToSaved()=>await Run(async()=>{
             if(!allow)return;
@@ -90,7 +90,7 @@ public partial class Main {
     void ChatActions(object s,RoutedEventArgs e){
         if(!chats.TryGetValue(current,out var c))return;
         var menu=new ContextMenu{PlacementTarget=(Button)s};
-        void Item(string label,Action action){var i=new MenuItem{Header=label};i.Click+=(_,_)=>action();menu.Items.Add(i);}
+        void Item(string label,Action action){var i=new MenuItem{Header=UI(label)};i.Click+=(_,_)=>action();menu.Items.Add(i);}
         if(c.SecretId!=0){
             Item("Безопасность и таймер",()=>SecretInfo(null,null));
             Item("Открыть обычный чат",async()=>await Run(async()=>Open(StoreChat(await td.Ask("createPrivateChat",new{user_id=c.User,force=true})))));

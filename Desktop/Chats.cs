@@ -16,14 +16,30 @@ public partial class Main {
         public bool ServerDraft;
         public Visibility Badge=>ShowIf(Unread>0);
         public Brush AvatarColor=>AvatarPaint(Id);
-        public string BadgeColor=>Muted?"#B6BBC1":"#229AF0";
+        public Brush BadgeColor=>BrushOf(Muted?"AyuBadge":night?"AyuField":"Accent");
+        public double Radius=>Forum?10:Math.Min(20,Application.Current.Resources["AvatarRadius"] is double r?r:20);
+        public bool Forum;
+        public readonly Dictionary<long,string> Topics=new();
+        public string TopicLine=>string.Join("    ",Topics.OrderByDescending(p=>p.Key==Last?["topic_id"].N("forum_topic_id")).Take(3).Select(p=>"# "+p.Value));
+        public Visibility ShowTopics=>ShowIf(Forum&&Topics.Count>0);
+        public int TileHeight=>ShowTopics==Visibility.Visible?68:53;
+        public string Checks=>Last.B("is_outgoing")&&SecretId==0?(Last.N("id")<=LastRead?"✓✓  ":"✓  "):"";
+        public string KindGlyph=>Type=="Группа"?"\uE716 ":Type=="Канал"?"\uE789 ":"";
         public Visibility Pin=>ShowIf(Pinned&&Unread==0);
         public string Initial=>Initials(Title);
         public ImageSource Avatar{get;set;}
         public JsonNode Last;
         public bool Filtered;
-        public string Preview=>SecretId!=0?"Секретный чат":Filtered?"Скрыто фильтром":Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
-        public string Time=>Last==null?"":Stamp(Last);
+        public string Preview=>SecretId!=0?UI("Секретный чат"):Filtered?L("Hidden by filter","Скрыто фильтром"):(Last.B("is_outgoing")?L("You: ","Вы: "):"")+Summary(Last?["content"]).Replace('\n',' ').Replace('\r',' ');
+        public string Time{
+            get{
+                if(Last==null)return "";
+                var t=DateTimeOffset.FromUnixTimeSeconds(Last.N("date")).LocalDateTime;
+                var culture=CultureInfo.GetCultureInfo(russian?"ru-RU":"en-US");
+                return t.Date==DateTime.Today?t.ToString(russian?"HH:mm":"h:mm tt",culture).ToLowerInvariant():
+                    t.Date>DateTime.Today.AddDays(-7)?t.ToString("ddd",culture):t.ToString("dd/MM/yyyy",culture);
+            }
+        }
     }
     static string Stamp(JsonNode m,bool full=false){
         var time=DateTimeOffset.FromUnixTimeSeconds(m.N("date")).LocalDateTime;
@@ -66,6 +82,7 @@ public partial class Main {
         AllChats(null,null);
         LoadFeatures(Path.Combine(Config.Root,"account-"+me));
         InitAiConversation();
+        td.Fire("loadChats",new{chat_list=Obj("chatListArchive"),limit=30});td.Fire("loadActiveStories",new{story_list=Obj("storyListMain")});
         LoadMore(null,null);
     }
     void Change(){if(ready&&!refresh.IsEnabled)refresh.Start();}
@@ -83,6 +100,7 @@ public partial class Main {
         c.LastRead=data.N("last_read_outbox_message_id");
         c.Type=data["type"].Kind() switch{"chatTypeSecret"=>"Секретный чат","chatTypePrivate"=>"Личный чат","chatTypeSupergroup" when data["type"].B("is_channel")=>"Канал",_=>"Группа"};
         c.ServerDraft=data["draft_message"]!=null;
+        c.Forum=data.B("view_as_topics")||c.Last?["topic_id"].Kind()=="messageTopicForum";
         SetPositions(c,data);
         Avatar(c,data["photo"]?["small"]);Change();return c;
     }
@@ -110,10 +128,18 @@ public partial class Main {
             case "updateConnectionState":
                 ConnectionChanged(u["state"].Kind());
                 Network.Visibility=ShowIf(!online);
-                Network.Text=u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateConnectingToProxy"=>"Подключение к прокси…","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"};return;
+                Network.Text=UI(u["state"].Kind() switch{"connectionStateReady"=>"В сети","connectionStateWaitingForNetwork"=>"Нет сети","connectionStateConnectingToProxy"=>"Подключение к прокси…","connectionStateUpdating"=>"Синхронизация…",_=>"Подключение…"});return;
             case "updateUserStatus":Presence(u.N("user_id"),u["status"]);return;
             case "updateUser":var user=u["user"];if(user["type"].Kind()=="userTypeBot")bots.Add(user.N("id"));users[user.N("id")]=(user.S("first_name")+" "+user.S("last_name")).Trim();handles[user.N("id")]=user["usernames"].A("active_usernames").FirstOrDefault()?.ToString()??"";Presence(user.N("id"),user["status"]);return;
+            case "updateChatActiveStories":
+                var active=u["active_stories"];long sourceId=active.N("chat_id");
+                if(active.N("order")>0&&active["list"].Kind()=="storyListMain")storyOrder[sourceId]=active.N("order");else storyOrder.Remove(sourceId);
+                break;
+            case "updateUnreadChatCount" when u["chat_list"].Kind()=="chatListMain":mainUnread=u.N("unread_count");DrawFolders();break;
+            case "updateUnreadChatCount" when u["chat_list"].Kind()=="chatListArchive":archiveUnread=u.N("unread_count");break;
             case "updateChatFolders":
+                folderIcons.Clear();
+                foreach(var f in u.A("chat_folders"))folderIcons[f.N("id")]=f["icon"].S("name");
                 folders.Clear();
                 foreach(var f in u.A("chat_folders"))folders[f.N("id")]=f["name"]?["text"].S("text")??"";
                 if(!folders.ContainsKey(folderId))folderId=0;
@@ -127,6 +153,14 @@ public partial class Main {
                 var file=u["file"];
                 if(file["local"].B("is_downloading_completed")&&avatars.Remove(file.N("id"),out long owner)&&chats.TryGetValue(owner,out Chat ch)){Avatar(ch,file);Change();}
                 return;
+            case "updateChatViewAsTopics" when c!=null:c.Forum=u.B("view_as_topics");break;
+            case "updateForumTopicInfo":
+                var topic=u["info"];if(chats.TryGetValue(topic.N("chat_id"),out var ownerChat)){
+                    var tid=topic.N("forum_topic_id");
+                    if(topic.B("is_hidden"))ownerChat.Topics.Remove(tid);
+                    else ownerChat.Topics[tid]=topic.S("name");
+                }
+                break;
             case "updateChatPosition" when c!=null:Position(c,u["position"]);break;
             case "updateChatPhoto" when c!=null:c.Avatar=null;Avatar(c,u["photo"]?["small"]);break;
             case "updateChatTitle" when c!=null:c.Title=u.S("title");if(current==id)ChatName.Text=c.DisplayTitle;break;
@@ -181,7 +215,7 @@ public partial class Main {
         var list=chats.Values.Where(c=>(listingContacts?contacts.Contains(c.User):Order(c)>0||folderId==0&&!archive&&c.Id==current)
             &&c.Title.Contains(Query.Text.Trim(),StringComparison.OrdinalIgnoreCase)).OrderByDescending(Order).ThenBy(c=>c.Title).ToList();
         foreach(var entry in list)entry.Filtered=Hidden(entry.Last);
-        Chats.ItemsSource=list;Chats.SelectedItem=list.FirstOrDefault(c=>c.Id==current);refreshing=false;
+        ShowRailData();Chats.ItemsSource=list;Chats.SelectedItem=list.FirstOrDefault(c=>c.Id==current);refreshing=false;
     }
     async void LoadMore(object s,RoutedEventArgs e){
         More.IsEnabled=false;
@@ -231,7 +265,7 @@ public partial class Main {
     void SetSubtitle(Chat c){
         string label=Peer(c)&&c.SecretId==0&&presence.GetValueOrDefault(c.User) is {Length:>0} value?value:c.Type;
         Subtitle.Foreground=(Brush)FindResource(label=="в сети"?"Accent":"Muted");
-        Subtitle.Text=label+(opts.ShowId?" · "+current:"")+(NoRead?" · Без прочтения":"")+(opts.Running&&Active("ai_autoreply")&&opts.Replies.ContainsKey(current)?" · ИИ":"");
+        Subtitle.Text=UI(label)+(opts.ShowId?" · "+current:"")+(NoRead?L(" · Ghost"," · Без прочтения"):"")+(opts.Running&&Active("ai_autoreply")&&opts.Replies.ContainsKey(current)?" · ИИ":"");
     }
     void QuickAiClick(object s,RoutedEventArgs e)=>AiQuickActions();
     void Sub(){
