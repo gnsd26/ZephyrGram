@@ -12,7 +12,7 @@ public partial class Main {
     static readonly Brush SettingsSelection=SettingsBrush(227,241,251);
     static readonly Brush SettingsTrack=SettingsBrush(164,176,188);
     static readonly ControlTemplate SettingsSwitchTemplate=CreateSettingsSwitchTemplate();
-    const string SettingsVersion="0.2.13 Preview 4";
+    const string SettingsVersion="0.2.13 Preview 5";
 
     static Brush SettingsBrush(byte red,byte green,byte blue){
         var brush=new SolidColorBrush(Color.FromRgb(red,green,blue));

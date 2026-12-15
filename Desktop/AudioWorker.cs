@@ -14,6 +14,10 @@ public partial class App : Application {
             Shutdown(AudioWorker.Run(e.Args));
             return;
         }
+        if(e.Args.FirstOrDefault()=="--group-audio-worker"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            Shutdown(GroupWorker.Run(e.Args));return;
+        }
         StartupUri=new Uri("Main.xaml",UriKind.Relative);
     }
 }
@@ -25,6 +29,8 @@ internal sealed class AudioWorker : IDisposable {
     readonly AnonymousPipeServerStream commands=new(PipeDirection.Out,HandleInheritability.Inheritable);
     readonly AnonymousPipeServerStream eventsOut=new(PipeDirection.In,HandleInheritability.Inheritable);
     readonly TaskCompletionSource<bool> stopped=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly AnonymousPipeServerStream frames=new(PipeDirection.In,HandleInheritability.Inheritable);
+    internal event Action<BitmapSource> Video;
     Process child;
     StreamWriter writer;
     int id;
@@ -37,9 +43,12 @@ internal sealed class AudioWorker : IDisposable {
         info.ArgumentList.Add("--call-audio");
         info.ArgumentList.Add(commands.GetClientHandleAsString());
         info.ArgumentList.Add(eventsOut.GetClientHandleAsString());
+        info.ArgumentList.Add(frames.GetClientHandleAsString());
         child=Process.Start(info)??throw new IOException("Не удалось запустить звук");
         commands.DisposeLocalCopyOfClientHandle();
         eventsOut.DisposeLocalCopyOfClientHandle();
+        frames.DisposeLocalCopyOfClientHandle();
+        _=Task.Run(ReadFrames);
         writer=new StreamWriter(commands,Utf8){AutoFlush=true};
         _=Task.Run(Pump);
     }
@@ -48,9 +57,23 @@ internal sealed class AudioWorker : IDisposable {
         // Only the private pipe carries the key and the signaling packets.
         writer.WriteLineAsync(JsonSerializer.Serialize(command)).WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
     }
-    internal void Start(JsonNode call,bool muted){
+    void ReadFrames(){
+        try{
+            using var reader=new BinaryReader(frames);
+            while(!disposed){
+                int width=reader.ReadInt32(),height=reader.ReadInt32(),rotation=reader.ReadInt32();
+                int n=VideoFrame.Size(width,height);
+                if(n==0)break;
+                var frame=reader.ReadBytes(n);
+                if(frame.Length!=n)break;
+                Video?.Invoke(VideoFrame.Decode(width,height,rotation,frame));
+            }
+        }catch(Exception e)when(e is IOException or ObjectDisposedException or InvalidOperationException){}
+    }
+    internal void SetCamera(bool enabled)=>Send(new{op="camera",enabled});
+    internal void Start(JsonNode call,bool muted,bool camera){
         id=(int)call.N("id");
-        Launch();Send(new{op="start",call,muted});
+        Launch();Send(new{op="start",call,muted,camera});
     }
     internal void ReceiveSignaling(byte[] data)=>Send(new{op="signal",data});
     internal void SetMuted(bool muted)=>Send(new{op="mute",muted});
@@ -83,14 +106,18 @@ internal sealed class AudioWorker : IDisposable {
                 if(!child.WaitForExit(350)){child.Kill();child.WaitForExit(800);}
             }catch(InvalidOperationException){}finally{child.Dispose();}
         }
-        commands.Dispose();eventsOut.Dispose();
+        commands.Dispose();eventsOut.Dispose();frames.Dispose();
     }
     internal static void CheckSessions(){
         using var worker=new AudioWorker();
+        var check=new TaskCompletionSource<BitmapSource>(TaskCreationOptions.RunContinuationsAsynchronously);
+        worker.Video+=bitmap=>check.TrySetResult(bitmap);
         worker.Launch();
         worker.Send(new{op="check"});
         if(!worker.stopped.Task.WaitAsync(TimeSpan.FromSeconds(12)).GetAwaiter().GetResult())
             throw new InvalidDataException("NTgCalls offline session check failed");
+        var image=check.Task.WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
+        if(image.PixelWidth!=2||image.PixelHeight!=4)throw new InvalidDataException("Video pipe");
     }
 
     [DllImport("kernel32.dll",SetLastError=true)]
@@ -98,11 +125,17 @@ internal sealed class AudioWorker : IDisposable {
 
     internal static int Run(string[] args){
         try{
-            if(args.Length!=3)return 2;
+            if(args.Length!=4)return 2;
             using var input=new AnonymousPipeClientStream(PipeDirection.In,args[1]);
             using var output=new AnonymousPipeClientStream(PipeDirection.Out,args[2]);
             if(!GetNamedPipeServerProcessId(input.SafePipeHandle,out uint pid)||
                !GetNamedPipeServerProcessId(output.SafePipeHandle,out uint other)||pid!=other||pid==Environment.ProcessId)return 3;
+            using var video=new AnonymousPipeClientStream(PipeDirection.Out,args[3]);
+            if(!GetNamedPipeServerProcessId(video.SafePipeHandle,out uint videoPid)||videoPid!=pid)return 3;
+            using var binary=new BinaryWriter(video);
+            void Frame(int w,int h,int rotation,byte[] pixels){
+                binary.Write(w);binary.Write(h);binary.Write(rotation);binary.Write(pixels);binary.Flush();
+            }
             using var parent=Process.GetProcessById(checked((int)pid));
             if(!string.Equals(parent.MainModule?.FileName,Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))return 4;
             parent.Exited+=(_,_)=>Process.GetCurrentProcess().Kill();
@@ -111,15 +144,17 @@ internal sealed class AudioWorker : IDisposable {
             using var sink=new StreamWriter(output,Utf8){AutoFlush=true};
             void Notify(object data){lock(sink)sink.WriteLine(JsonSerializer.Serialize(data));}
             using(var engine=new CallEngine()){
+                engine.Video+=Frame;
                 engine.SignalingData+=(_,signal)=>Notify(new{signal});
                 engine.StateChanged+=(_,state)=>Notify(new{state=state.ToString()});
                 while(reader.ReadLine() is string line){
                     var data=JsonNode.Parse(line);
                     var command=data.S("op");
                     if(command=="stop")break;
-                    if(command=="check"){CallEngine.SelfTest();break;}
+                    if(command=="check"){CallEngine.SelfTest();Frame(4,2,1,new byte[]{16,235,16,235,16,235,16,235,128,128,128,128});break;}
                     switch(command){
-                        case "start":engine.Start(data["call"],data.B("muted"));break;
+                        case "start":engine.Start(data["call"],data.B("muted"),data.B("camera"));break;
+                        case "camera":engine.SetCamera(data.B("enabled"));break;
                         case "signal":engine.ReceiveSignaling(Convert.FromBase64String(data.S("data")));break;
                         case "mute":engine.SetMuted(data.B("muted"));break;
                         default:return 5;

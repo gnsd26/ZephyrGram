@@ -15,7 +15,7 @@ namespace Zephyr;
 
 internal enum CallMediaState { Connecting, Connected, Failed, Closed, Reconnecting }
 
-internal sealed class CallEngine : IDisposable
+internal sealed partial class CallEngine : IDisposable
 {
     private const int EncryptionKeySize = 256;
     private const string DefaultMicrophone = "{\"is_microphone\":true,\"index\":0,\"uid\":\"\",\"automatic_restart\":true}";
@@ -102,11 +102,12 @@ internal sealed class CallEngine : IDisposable
             Check(GetCallType(instance, peer, out var type), "определение типа тестового звонка");
             if (type != CallType.P2p)
                 throw new InvalidOperationException("NTgCalls вернул неожиданный тип тестового звонка.");
+            CheckVideo(instance,peer);
             Check(SetStreamSources(instance, peer, StreamMode.Playback, default), "настройка тестового потока");
         }
     }
 
-    public void Start(JsonNode call, bool muted)
+    public void Start(JsonNode call, bool muted,bool withCamera)
     {
         lock (_gate)
         {
@@ -146,10 +147,13 @@ internal sealed class CallEngine : IDisposable
                 Check(CreateCall(_instance, _peerId), "создание медиасеанса");
                 Check(UseTdlibKey(_instance, _peerId, key, (nuint)key.Length, outgoing), "передача ключа TDLib");
 
+                videoCall=call.B("is_video");
+                camera=videoCall&&withCamera;
+                if(videoCall)RegisterVideo();
                 // P2P attaches the remote audio track to the Microphone slot in Playback mode.
                 SetDevice(StreamMode.Playback, DefaultSpeaker);
-                if (!muted)
-                    SetDevice(StreamMode.Capture, DefaultMicrophone);
+                if (!muted||camera)
+                    SetDevice(StreamMode.Capture, muted?null:DefaultMicrophone);
 
                 Check(Connect(_instance, _peerId, servers, (nuint)servers.Length, versions,
                     (nuint)versions.Length, allowP2p, string.IsNullOrWhiteSpace(parameters) ? null : parameters),
@@ -221,37 +225,7 @@ internal sealed class CallEngine : IDisposable
             // Destroy joins native callback threads. Keep both delegates alive until it returns.
             GC.KeepAlive(_signalingCallback);
             GC.KeepAlive(_connectionCallback);
-        }
-    }
-
-    private void SetDevice(StreamMode mode, string? metadata)
-    {
-        var media = new MediaDescription();
-        if (metadata is null)
-        {
-            Check(SetStreamSources(_instance!, _peerId, mode, media), "остановка захвата звука");
-            return;
-        }
-
-        IntPtr input = Marshal.StringToCoTaskMemUTF8(metadata);
-        IntPtr native = IntPtr.Zero;
-        try
-        {
-            native = Marshal.AllocCoTaskMem(Marshal.SizeOf<AudioDescription>());
-            Marshal.StructureToPtr(new AudioDescription
-            {
-                Source = DeviceSource,
-                SampleRate = 48000,
-                ChannelCount = 1,
-                Input = input
-            }, native, false);
-            media.Microphone = native;
-            Check(SetStreamSources(_instance!, _peerId, mode, media), "настройка звукового устройства Windows");
-        }
-        finally
-        {
-            Marshal.FreeCoTaskMem(native);
-            Marshal.FreeCoTaskMem(input);
+            GC.KeepAlive(callback);
         }
     }
 

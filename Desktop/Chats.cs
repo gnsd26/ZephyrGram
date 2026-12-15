@@ -65,6 +65,7 @@ public partial class Main {
         refresh.Tick+=(_,_)=>{refresh.Stop();ListChats();};
         AllChats(null,null);
         LoadFeatures(Path.Combine(Config.Root,"account-"+me));
+        InitAiConversation();
         LoadMore(null,null);
     }
     void Change(){if(ready&&!refresh.IsEnabled)refresh.Start();}
@@ -94,6 +95,7 @@ public partial class Main {
         }
     }
     void Update(JsonNode u){
+        GroupUpdate(u);
         var id=u.N("chat_id");
         chats.TryGetValue(id,out var c);
         switch(u.Kind()){
@@ -231,8 +233,10 @@ public partial class Main {
         Subtitle.Foreground=(Brush)FindResource(label=="в сети"?"Accent":"Muted");
         Subtitle.Text=label+(opts.ShowId?" · "+current:"")+(NoRead?" · Без прочтения":"")+(opts.Running&&Active("ai_autoreply")&&opts.Replies.ContainsKey(current)?" · ИИ":"");
     }
+    void QuickAiClick(object s,RoutedEventArgs e)=>AiQuickActions();
     void Sub(){
         if(chats.TryGetValue(current,out var c))SetSubtitle(c);
+        QuickAI.Visibility=ShowIf(c!=null&&c.Id!=me&&c.Id!=777000&&CanUseAi(c)&&!bots.Contains(c.User)&&Active("ai_autoreply"));
         HeaderPhoto.DataContext=c;Read.Visibility=ShowIf(NoRead);ShowDraft();UpdatePrivateHeader(c);
     }
     void Open(Chat c){

@@ -35,14 +35,14 @@ public partial class Main {
     }
     void OpenAccounts(){
         if(test||closing)return;
-        if(InCall||RecordingVoice){Say("Сначала завершите звонок или запись");return;}
+        if(InCall||RecordingVoice||roundWindow!=null){Say("Сначала завершите звонок или запись");return;}
         var w=Sheet(this,"Аккаунты",450,500);var body=new StackPanel{Margin=new Thickness(20)};
         w.Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         void Switch(LocalProfile p){
-            if(InCall||RecordingVoice||closing){MessageBox.Show(w,"Сначала завершите звонок или запись.");return;}
+            if(InCall||RecordingVoice||roundWindow!=null||closing){MessageBox.Show(w,"Сначала завершите звонок или запись.");return;}
             if(string.Equals(p.Path,Config.Root,StringComparison.OrdinalIgnoreCase))return;
             if(MessageBox.Show(w,"Переключиться на «"+p.Name+"» и перезапустить приложение?","Смена аккаунта",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            if(InCall||RecordingVoice||closing)return;
+            if(InCall||RecordingVoice||roundWindow!=null||closing)return;
             try{ChooseLocalProfile(Config.Home,p.Id);restartProfile=true;w.Close();Close();}catch(Exception ex){Error(ex);}
         }
         void Render(){
@@ -53,7 +53,7 @@ public partial class Main {
             }
             body.Children.Add(Txt("Название нового профиля"));var name=new TextBox{MaxLength=80,Margin=new Thickness(0,8,0,8)};body.Children.Add(name);
             body.Children.Add(Act("Добавить аккаунт",()=>{
-                if(InCall||RecordingVoice||closing){MessageBox.Show(w,"Сначала завершите звонок или запись.");return;}
+                if(InCall||RecordingVoice||roundWindow!=null||closing){MessageBox.Show(w,"Сначала завершите звонок или запись.");return;}
                 if(string.IsNullOrWhiteSpace(name.Text)){MessageBox.Show(w,"Введите название профиля.");return;}
                 if(MessageBox.Show(w,"Создать отдельный профиль «"+name.Text.Trim()+"»? Потребуется настроить API и войти в Telegram.","Новый аккаунт",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                 try{var p=CreateLocalProfile(Config.Home,name.Text);Render();Switch(p);}catch(Exception ex){Error(ex);}

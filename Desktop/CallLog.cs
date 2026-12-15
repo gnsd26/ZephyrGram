@@ -13,7 +13,7 @@ public partial class Main {
         var w=Sheet(this,"Звонки и входящие запросы",660,720);
         var body=new StackPanel{Margin=new Thickness(18)};
         w.Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        var session=Card(body,"Этот компьютер","Разрешения Telegram для текущего сеанса. Вызов принимается вручную. Камера не используется.");
+        var session=Card(body,"Этот компьютер","Разрешения Telegram для текущего сеанса. Вызов принимается вручную. Передача видео включается только по вашему выбору.");
         var status=Txt("Проверка разрешений…");session.Children.Add(status);
         var log=Card(body,"Журнал звонков");
         var list=new StackPanel();

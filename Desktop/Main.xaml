@@ -105,6 +105,7 @@
      <DockPanel>
       <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource Tool}" Click="ChatActions" ToolTip="Действия в чате"><Button.LayoutTransform><RotateTransform Angle="90"/></Button.LayoutTransform></Button>
       <Button DockPanel.Dock="Right" Content="&#xE721;" Style="{StaticResource Tool}" Click="SearchInChat" ToolTip="Поиск в чате (Ctrl+F)"/>
+      <Button DockPanel.Dock="Right" Name="QuickAI" Style="{StaticResource Flat}" Visibility="Collapsed" Click="QuickAiClick" ToolTip="Настройки автоответчика этого чата" Content="ИИ" FontSize="14" Padding="8,6"/>
       <Button DockPanel.Dock="Right" Name="CallButton" Style="{StaticResource Tool}" Visibility="Collapsed" Click="Dial" ToolTip="Аудиозвонок" Content="&#xE717;"/>
       <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Name="Read" Content="&#xE73E;" Click="MarkRead" ToolTip="Прочитать"/>
       <Grid Name="HeaderPhoto" Width="41" Height="41" Margin="0,0,11,0">
@@ -136,6 +137,7 @@
        <DockPanel Name="ContextBar" Visibility="Collapsed" Margin="14,4,4,0"><Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="&#xE711;" Click="CancelContext"/><TextBlock Name="ContextLabel" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/></DockPanel>
        <DockPanel MinHeight="48">
         <Button Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE899;" ToolTip="Стикеры и GIF" Click="PickSticker" VerticalAlignment="Bottom" Margin="4,0,0,4"/>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Foreground="#87929A" FontSize="21" Content="&#xE714;" ToolTip="Записать видеосообщение" AutomationProperties.Name="Записать кружок" Click="RecordRound" VerticalAlignment="Bottom" Margin="0,0,4,4"/>
         <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Foreground="#87929A" FontSize="22" Content="&#xE723;" ToolTip="Прикрепить файл" Click="Attach" VerticalAlignment="Bottom" Margin="0,0,5,4"/>
         <Grid>
          <TextBlock Name="Placeholder" Text="Сообщение" Foreground="#939CA1" FontSize="16" Margin="4,0" VerticalAlignment="Center" IsHitTestVisible="False"/>

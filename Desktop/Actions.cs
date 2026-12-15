@@ -98,8 +98,11 @@ public partial class Main {
         }
         if(Peer(c)){
             Item("Аудиозвонок",()=>Dial(null,null));
+            Item("Видеозвонок",()=>StartAudioCall(c,true));
             Item("Начать секретный чат",async()=>await Run(()=>CreateSecret(c)));
         }
+        if(c.Type is "Группа" or "Канал")Item("Групповой звонок",()=>OpenGroup(c));
+        if(CanUseAi(c)&&c.Id!=me&&c.Id!=777000&&!bots.Contains(c.User))Item("Быстрые настройки ИИ",AiQuickActions);
         Item("Запланированные сообщения",()=>ShowScheduled(null,null));
         Item("Приватность и призрак",()=>Panel(1));Item("Автоответчик для чата",()=>Panel(5));
         Item("Истории",async()=>await Run(()=>Stories(c)));

@@ -43,6 +43,11 @@ public partial class Main {
         Check(proposals.GetValueOrDefault(1)=="Привет!"&&lastReply.Count==0,"Draft "+string.Join(",",activity));
         OnIncoming(Incoming(6));OnIncoming(messages[2]);await Idle();
         Check(!proposals.Any()&&!running.Any(),"Cancellation");
+        AiQuickActions();
+        await ConversationDraft(1,true);
+        Check(proposals.Remove(1,out var greeting)&&greeting=="Привет!"&&!lastReply.Any(),"Conversation draft");
+        Protect("ai-conversations",new Dictionary<long,ConversationSetting>{{1,new ConversationSetting(Instruction:"Test",Until:DateTimeOffset.UtcNow.ToUnixTimeSeconds()+3600)}});
+        Check(AiTemporaryInstruction(1)=="Test","Temporary instruction");
         OnIncoming(Incoming(7,"Код входа 12345"));Check(!running.Any(),"Code");
         chats[1].Protected=true;OnIncoming(Incoming(7));Check(!running.Any(),"Protected");
         chats[1].Protected=false;chats[1].Type="Группа";OnIncoming(Incoming(7));Check(!running.Any(),"Group without mention");

@@ -182,6 +182,6 @@ public partial class Main {
         return false;
     }
     void EndFeatures(){
-        periodic.Stop();CancelAll();if(journalTimer.IsEnabled)FlushJournal();
+        periodic.Stop();StopAiConversation();CancelAll();if(journalTimer.IsEnabled)FlushJournal();
     }
 }

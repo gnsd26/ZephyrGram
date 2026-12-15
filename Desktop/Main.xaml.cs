@@ -36,7 +36,7 @@ public partial class Main:Window {
             if(done)return;
             e.Cancel=true;
             if(closing)return;
-            closing=true;StopProxy();EndFeatures();StopVoice();EndCall();
+            closing=true;StopProxy();EndFeatures();StopRoundVideo();StopVoice();EndGroup();EndCall();
             Hide();tray?.Dispose();td.Fire("close");
             await Task.WhenAny(Task.WhenAll(td.Done.Task,releasingAudio),Task.Delay(5000));
             done=true;
@@ -107,12 +107,13 @@ public partial class Main:Window {
         Compose.Text="Спасибо!";Capture("compose.png");Compose.Clear();
         messages.Remove(5);
         await FeatureTest(root);
+        AiStyleTest();await AiVideoTest();await GroupTest();await RoundTest();
         SecretTest();await VoiceTest(root);await MemoryTest(root);await CallTest();
         td.Fire("close");await td.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await td.ReceiverStopped.Task.WaitAsync(TimeSpan.FromSeconds(4));
         await ProfileRecoveryTest(root,saved);
         Directory.Delete(root,true);
-        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, proxy routing and rotation, scheduled options, account profiles, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, settings, secret chats, voice codec, memory, call engine, shutdown OK");
+        File.WriteAllText("selftest-ok.txt",v.S("value")+" · offline TDLib, proxy routing and rotation, scheduled options, account profiles, API form, encrypted profile, database recovery, phone, QR, chats, ghost, signatures, plugins, filters, journal, simulated AI, video extraction and style filters, group worker and mute permissions, H264/AAC video note, video pipe, settings, secret chats, voice codec, memory, call engine, shutdown OK");
         done=true;Close();
     }
     void Capture(string name,Window w=null){
@@ -167,12 +168,12 @@ public partial class Main:Window {
         await client.Ask("setTdlibParameters",new {database_directory=Path.Combine(root,"db"),files_directory=Path.Combine(root,"files"),
             database_encryption_key=config.Key,use_file_database=true,use_chat_info_database=true,use_message_database=true,
             use_secret_chats=true,api_id=config.Id,api_hash=config.Hash,system_language_code="ru",device_model="Windows PC",
-            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.4"});
+            system_version=Environment.OSVersion.Version.ToString(),application_version="0.2.13-preview.5"});
     }
     async void Auth(JsonNode state){
         phase=state.Kind().Replace("authorizationState","");
         if(closing)return;
-        ready=phase=="Ready";if(!ready){CancelAll();EndCall();StopVoice();}
+        ready=phase=="Ready";if(!ready){CancelAll();EndGroup();EndCall();StopRoundVideo();StopVoice();}
         Gate.Visibility=ShowIf(!ready);Shell.Visibility=ShowIf(ready);
         switch(phase){
             case "WaitTdlibParameters":

@@ -1,7 +1,7 @@
 namespace Zephyr;
 public partial class Main {
     void StopAuto(){
-        opts.Running=false;CancelAll();proposals.Clear();ShowDraft();
+        opts.Running=false;StopAiConversation();CancelAll();proposals.Clear();ShowDraft();
     }
     void AssistantPage(Window w,Panel body,Action<int> go){
         var p=Card(body,"Подключение","Совместимый с OpenAI сервер. Ключ хранится под защитой Windows. HTTPS или локальный HTTP.");
@@ -60,7 +60,7 @@ public partial class Main {
         }
         p.Children.Add(Txt(opts.Host+"  ·  "+opts.Model));
         Toggle(p,"Разрешить обработку выбранных чатов",opts.Running,x=>{
-            if(!x)StopAuto();else opts.Running=true;SaveOptions();Sub();
+            if(!x)StopAuto();else {opts.Running=true;InitAiConversation();}SaveOptions();Sub();
         });
         Row(p,Act("Настройки ИИ",()=>go(4)),Act("Журнал",()=>go(6)));
         CloudMemoryPanel(w,body);
